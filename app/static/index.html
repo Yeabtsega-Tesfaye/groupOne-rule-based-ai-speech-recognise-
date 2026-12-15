@@ -19,8 +19,8 @@
       --border: rgba(255, 255, 255, 0.13);
       --border-strong: rgba(255, 255, 255, 0.24);
       --text: #eef2f7;
-      --muted: #9aa5b5;
-      --dim: #6f7b8d;
+      --muted: #a3aebf;
+      --dim: #8592a6;
       --accent: #dce4ef;
       --accent-rgb: 220, 228, 239;
       --ink: #08090c;
@@ -760,12 +760,44 @@
 
     @media (max-width: 560px) {
       .dock {
-        gap: 4px;
-        padding: 5px 6px;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        border-radius: var(--radius-md);
+        gap: 6px 4px;
+        padding: 8px;
+      }
+
+      .command-form {
+        order: -1;
+        flex: 1 0 100%;
+        width: 100%;
+      }
+
+      .radial-menu {
+        bottom: calc(122px + env(safe-area-inset-bottom));
       }
 
       .status-strip {
         gap: 4px 10px;
+      }
+    }
+
+    @media (max-height: 480px) {
+      .viewport {
+        padding-top: max(var(--space-2), env(safe-area-inset-top));
+        padding-bottom: max(var(--space-2), env(safe-area-inset-bottom));
+      }
+
+      .subtitle-stage {
+        padding-bottom: var(--space-3);
+        max-height: calc(100dvh - 108px);
+        overflow: hidden;
+      }
+
+      .radial-menu {
+        width: 210px;
+        height: 210px;
+        bottom: calc(68px + env(safe-area-inset-bottom));
       }
     }
 
@@ -1026,6 +1058,8 @@
       let vh = 1;
       let dpr = 1;
       let beamGrad = null;
+      let maskLeftGrad = null;
+      let maskRightGrad = null;
       let cachedGradKey = "";
 
       function resize() {
@@ -1036,6 +1070,16 @@
         canvas.height = Math.floor(vh * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         cachedGradKey = "";
+
+        const winW = Math.min(vw * 0.86, Math.max(320, vh * 1.18));
+        const winX = (vw - winW) * 0.5;
+        maskLeftGrad = ctx.createLinearGradient(winX - 24, 0, winX + 48, 0);
+        maskLeftGrad.addColorStop(0, "rgba(8, 9, 12, 0.95)");
+        maskLeftGrad.addColorStop(1, "rgba(8, 9, 12, 0)");
+        maskRightGrad = ctx.createLinearGradient(winX + winW - 48, 0, winX + winW + 24, 0);
+        maskRightGrad.addColorStop(0, "rgba(8, 9, 12, 0)");
+        maskRightGrad.addColorStop(1, "rgba(8, 9, 12, 0.95)");
+
         if (reducedQuery.matches || document.hidden) {
           drawFrame(performance.now(), 0.016);
         }
@@ -1047,9 +1091,9 @@
         const norm = i / (SLAT_COUNT - 1);
         let base = 0.05;
 
+        // With reduced-motion: still slat frame; state/level modulate backlight opacity only
         if (reducedQuery.matches) {
-          base = state === "idle" ? 0.09 : (0.16 + smoothLevel * 0.25);
-          return Math.max(0.03, Math.min(0.9, base * transFactor));
+          return 0.12;
         }
 
         if (state === "idle") {
@@ -1086,9 +1130,10 @@
 
         // Smooth RGB tint transition
         const dest = crisis ? CRISIS_RGB : targetRgb;
-        curRgb[0] += (dest[0] - curRgb[0]) * 0.12;
-        curRgb[1] += (dest[1] - curRgb[1]) * 0.12;
-        curRgb[2] += (dest[2] - curRgb[2]) * 0.12;
+        const rgbRate = reducedQuery.matches ? 1 : 0.12;
+        curRgb[0] += (dest[0] - curRgb[0]) * rgbRate;
+        curRgb[1] += (dest[1] - curRgb[1]) * rgbRate;
+        curRgb[2] += (dest[2] - curRgb[2]) * rgbRate;
         const r = Math.round(curRgb[0]);
         const g = Math.round(curRgb[1]);
         const b = Math.round(curRgb[2]);
@@ -1188,17 +1233,11 @@
         ctx.fillStyle = "rgba(5, 6, 9, 0.55)";
         ctx.fillRect(vw * 0.5 - 3, winY, 6, winH);
 
-        // Soft outer frame mask blending the blinds into obsidian walls
-        const maskLeft = ctx.createLinearGradient(winX - 24, 0, winX + 48, 0);
-        maskLeft.addColorStop(0, "rgba(8, 9, 12, 0.95)");
-        maskLeft.addColorStop(1, "rgba(8, 9, 12, 0)");
-        ctx.fillStyle = maskLeft;
+        // Soft outer frame mask blending the blinds into obsidian walls (cached on resize)
+        ctx.fillStyle = maskLeftGrad;
         ctx.fillRect(0, 0, winX + 48, vh);
 
-        const maskRight = ctx.createLinearGradient(winX + winW - 48, 0, winX + winW + 24, 0);
-        maskRight.addColorStop(0, "rgba(8, 9, 12, 0)");
-        maskRight.addColorStop(1, "rgba(8, 9, 12, 0.95)");
-        ctx.fillStyle = maskRight;
+        ctx.fillStyle = maskRightGrad;
         ctx.fillRect(winX + winW - 48, 0, vw - (winX + winW - 48), vh);
 
         // Drifting dust motes illuminated inside the beams
@@ -1240,7 +1279,7 @@
       }
 
       function startLoop() {
-        if (rafId !== null || document.hidden) return;
+        if (rafId !== null || document.hidden || reducedQuery.matches) return;
         lastMs = 0;
         rafId = window.requestAnimationFrame(tick);
       }
@@ -1259,18 +1298,32 @@
 
       window.addEventListener("resize", resize);
       if (reducedQuery.addEventListener) {
-        reducedQuery.addEventListener("change", () => drawFrame(performance.now(), 0.016));
+        reducedQuery.addEventListener("change", () => {
+          if (reducedQuery.matches) {
+            stopLoop();
+            drawFrame(performance.now(), 0.016);
+          } else {
+            startLoop();
+          }
+        });
       }
 
       resize();
       startLoop();
 
       return {
-        setState(next) { state = next || "idle"; },
-        setLevel(val) { rawLevel = Math.max(0, Math.min(1, Number(val) || 0)); },
+        setState(next) {
+          state = next || "idle";
+          if (reducedQuery.matches) drawFrame(performance.now(), 0.016);
+        },
+        setLevel(val) {
+          rawLevel = Math.max(0, Math.min(1, Number(val) || 0));
+          if (reducedQuery.matches) drawFrame(performance.now(), 0.016);
+        },
         setMode(next) {
           mode = next in MODE_RGB ? next : "normal";
           targetRgb = MODE_RGB[mode];
+          if (reducedQuery.matches) drawFrame(performance.now(), 0.016);
         },
         setCrisis(active) {
           crisis = Boolean(active);
@@ -1526,15 +1579,20 @@
 
       const SVG_NS = modeBtn.querySelector("svg").namespaceURI;
 
+      function layoutRadialButtons() {
+        const radius = window.innerHeight <= 480 ? 74 : 92;
+        radialButtons.forEach((btn, index) => {
+          const angle = (-Math.PI / 2) + (index * (Math.PI * 2)) / MODES.length;
+          btn.style.transform = `translate(${Math.cos(angle) * radius}px, ${Math.sin(angle) * radius}px)`;
+        });
+      }
+
       MODES.forEach((meta, index) => {
-        const angle = (-Math.PI / 2) + (index * (Math.PI * 2)) / MODES.length;
-        const radius = 92;
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "radial-item";
         btn.dataset.mode = meta.id;
         btn.setAttribute("aria-label", `${meta.id} mode: ${meta.tag}`);
-        btn.style.transform = `translate(${Math.cos(angle) * radius}px, ${Math.sin(angle) * radius}px)`;
 
         const svg = document.createElementNS(SVG_NS, "svg");
         svg.setAttribute("aria-hidden", "true");
@@ -1546,10 +1604,21 @@
         btn.addEventListener("pointerenter", () => setRadialPreview(meta));
         btn.addEventListener("focus", () => setRadialPreview(meta));
         btn.addEventListener("click", () => chooseMode(meta.id));
+        btn.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+            e.preventDefault();
+            radialButtons[(index + 1) % radialButtons.length].focus();
+          } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+            e.preventDefault();
+            radialButtons[(index - 1 + radialButtons.length) % radialButtons.length].focus();
+          }
+        });
 
         radialMenu.appendChild(btn);
         radialButtons.push(btn);
       });
+      layoutRadialButtons();
+      window.addEventListener("resize", layoutRadialButtons);
 
       function openRadial() {
         closeDrawer();
