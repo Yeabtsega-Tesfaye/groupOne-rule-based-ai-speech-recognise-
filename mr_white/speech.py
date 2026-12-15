@@ -1,6 +1,7 @@
-"""Offline Vosk speech input and microphone helpers (extracted from Section 8 of Mr_White.ipynb)."""
+"""Offline Vosk speech input and microphone helpers (based on Section 8 of Mr_White.ipynb)."""
 
 from array import array
+import audioop
 import contextlib
 import ctypes
 import json
@@ -17,7 +18,18 @@ from vosk import KaldiRecognizer, Model, SetLogLevel
 SetLogLevel(-1)                                          # silence Vosk's own logging
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-MODEL_DIR = PROJECT_DIR / "models" / "vosk-model-small-en-us-0.15"
+
+
+def default_model_dir():
+    """Pick the strongest available offline English Vosk model in models/."""
+    for name in ("vosk-model-en-us-0.22", "vosk-model-en-us-0.22-lgraph", "vosk-model-small-en-us-0.15"):
+        candidate = PROJECT_DIR / "models" / name
+        if (candidate / "am").exists():
+            return candidate
+    return PROJECT_DIR / "models" / "vosk-model-small-en-us-0.15"
+
+
+MODEL_DIR = default_model_dir()
 SPEECH_BACKEND = "vosk"
 
 _alsa_handler = None
@@ -72,15 +84,17 @@ class QuietMicrophone(sr.Microphone):
 
 
 # ----- Settings -----
-SAMPLE_RATE = 16000        # rate Vosk needs; recorded audio is converted to this
-LISTEN_TIMEOUT = 6         # seconds to wait for speech to START
+SAMPLE_RATE = 16000        # native rate Vosk expects
+STREAM_CHUNK = 800         # 50 ms of 16 kHz mono audio per read
+LISTEN_TIMEOUT = 6         # seconds to wait for speech to START (used by listen())
 PHRASE_LIMIT = 10          # maximum seconds for ONE spoken phrase
 MIC_INDEX = None           # None = system default; see list_microphones()
 
 recognizer = sr.Recognizer()
-recognizer.dynamic_energy_threshold = True    # adapt to room noise while running
+recognizer.dynamic_energy_threshold = False   # prevent loud words from pushing threshold too high
+recognizer.phrase_threshold = 0.15            # catch short commands like "hi" or "exit"
 recognizer.pause_threshold = 0.8              # seconds of silence that end a phrase
-recognizer.non_speaking_duration = 0.5        # must not exceed pause_threshold
+recognizer.non_speaking_duration = 0.6        # keep slightly more pre-roll before speech starts
 
 vosk_model = None                             # loaded once by load_vosk_model()
 
@@ -93,12 +107,12 @@ STATUS_TEXT = {
 }
 
 
-def load_vosk_model(path=MODEL_DIR):
+def load_vosk_model(path=None):
     """Load the Vosk model once (takes a second or two). Raises a clear error if the folder is wrong."""
     global vosk_model
     if vosk_model is not None:
         return vosk_model
-    path = Path(path)
+    path = Path(default_model_dir() if path is None else path)
     if not (path / "am").exists():
         raise FileNotFoundError(
             f"No Vosk model files in: {path}\n"
@@ -114,10 +128,41 @@ def list_microphones():
         return sr.Microphone.list_microphone_names()
 
 
-def open_microphone():
-    """Create the Microphone object, converting low-level failures into one readable error."""
+def _supports_sample_rate(rate):
+    """Check whether the selected input device accepts `rate` Hz natively (e.g. via PipeWire)."""
     try:
-        return QuietMicrophone(device_index=MIC_INDEX)      # device's own rate; transcribe() converts to 16 kHz
+        import pyaudio
+
+        with quiet_c_stderr():
+            pa = pyaudio.PyAudio()
+            try:
+                device = MIC_INDEX
+                if device is None:
+                    device = pa.get_default_input_device_info()["index"]
+                return bool(
+                    pa.is_format_supported(
+                        rate,
+                        input_device=device,
+                        input_channels=1,
+                        input_format=pyaudio.paInt16,
+                    )
+                )
+            finally:
+                pa.terminate()
+    except Exception:
+        return False
+
+
+def open_microphone():
+    """Open the microphone at 16 kHz directly when supported so PipeWire resamples cleanly."""
+    try:
+        if _supports_sample_rate(SAMPLE_RATE):
+            return QuietMicrophone(
+                device_index=MIC_INDEX,
+                sample_rate=SAMPLE_RATE,
+                chunk_size=STREAM_CHUNK,
+            )
+        return QuietMicrophone(device_index=MIC_INDEX)
     except (OSError, AttributeError) as exc:        # no device / PyAudio missing
         raise RuntimeError(
             f"Could not open a microphone ({exc}). Check your input device in the system sound settings."
@@ -125,8 +170,9 @@ def open_microphone():
 
 
 def calibrate(source, seconds=1.0):
-    """Measure background noise so the recognizer can tell speech from silence."""
+    """Measure background noise and clamp threshold so clicks cannot deafen the recognizer."""
     recognizer.adjust_for_ambient_noise(source, duration=seconds)
+    recognizer.energy_threshold = max(80.0, min(recognizer.energy_threshold, 600.0))
     return recognizer.energy_threshold
 
 
@@ -153,6 +199,48 @@ def transcribe(audio):
     if SPEECH_BACKEND == "google":
         return recognizer.recognize_google(audio)                   # needs internet
     raise ValueError(f"Unknown SPEECH_BACKEND: {SPEECH_BACKEND!r}")
+
+
+def stream_listen(source, stop_event, on_chunk=None, on_hearing=None, on_listening=None):
+    """Stream raw mic chunks directly into Vosk so opening syllables are never clipped."""
+    if vosk_model is None:
+        raise RuntimeError("Vosk model not loaded. Call load_vosk_model() first.")
+
+    vosk_rec = KaldiRecognizer(vosk_model, SAMPLE_RATE)
+    ratecv_state = None
+    hearing = False
+
+    while not stop_event.is_set():
+        try:
+            chunk = source.stream.read(source.CHUNK)
+        except OSError as exc:
+            yield ("mic_error", str(exc))
+            return
+
+        if not chunk:
+            break
+
+        if on_chunk is not None:
+            on_chunk(chunk)
+
+        if source.SAMPLE_RATE != SAMPLE_RATE:
+            chunk, ratecv_state = audioop.ratecv(
+                chunk, source.SAMPLE_WIDTH, 1, source.SAMPLE_RATE, SAMPLE_RATE, ratecv_state
+            )
+
+        if vosk_rec.AcceptWaveform(chunk):
+            text = json.loads(vosk_rec.Result()).get("text", "").strip()
+            hearing = False
+            if text:
+                yield ("ok", text)
+            elif on_listening is not None:
+                on_listening()
+        else:
+            if not hearing and on_hearing is not None:
+                partial = json.loads(vosk_rec.PartialResult()).get("partial", "").strip()
+                if partial:
+                    hearing = True
+                    on_hearing()
 
 
 def listen(source, timeout=LISTEN_TIMEOUT, phrase_time_limit=PHRASE_LIMIT):

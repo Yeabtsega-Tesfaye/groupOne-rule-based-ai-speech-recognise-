@@ -195,3 +195,80 @@ def test_websocket_mic_error_keeps_typed_mode_usable():
         ws.send_json({"type": "text", "text": "hello"})
         reply_events = _drain_until(ws, lambda items: any(x["type"] == "reply" and x["rule"] == "greeting" for x in items))
         assert any(x["type"] == "reply" and x["rule"] == "greeting" for x in reply_events)
+
+
+def test_stream_listen_resamples_and_emits_hearing_without_clipping(monkeypatch):
+    import json
+    import threading
+    from mr_white import speech as real_speech
+
+    calls = {"chunks": 0, "hearing": 0, "listening": 0}
+
+    class _FakeKaldi:
+        def __init__(self, model, rate):
+            self.rate = rate
+            self.step = 0
+
+        def AcceptWaveform(self, data):
+            self.step += 1
+            return self.step in (2, 3)
+
+        def PartialResult(self):
+            return json.dumps({"partial": "hello" if self.step == 1 else ""})
+
+        def Result(self):
+            return json.dumps({"text": "" if self.step == 2 else "hello mr white"})
+
+    monkeypatch.setattr(real_speech, "vosk_model", object())
+    monkeypatch.setattr(real_speech, "KaldiRecognizer", _FakeKaldi)
+
+    stream = _FakeStream(amplitude=1400)
+    source = SimpleNamespace(stream=stream, SAMPLE_RATE=48000, SAMPLE_WIDTH=2, CHUNK=960)
+    stop_event = threading.Event()
+
+    results = []
+    for item in real_speech.stream_listen(
+        source,
+        stop_event,
+        on_chunk=lambda _c: calls.__setitem__("chunks", calls["chunks"] + 1),
+        on_hearing=lambda: calls.__setitem__("hearing", calls["hearing"] + 1),
+        on_listening=lambda: calls.__setitem__("listening", calls["listening"] + 1),
+    ):
+        results.append(item)
+        stop_event.set()
+
+    assert results == [("ok", "hello mr white")]
+    assert calls["chunks"] == 3
+    assert calls["hearing"] == 1
+    assert calls["listening"] == 1
+
+
+def test_websocket_streaming_bridge_loop_and_stop():
+    class StreamingFakeSpeech(FakeSpeech):
+        def stream_listen(self, source, stop_event, on_chunk=None, on_hearing=None, on_listening=None):
+            chunk = source.stream.read(800)
+            if on_chunk:
+                on_chunk(chunk)
+            if on_hearing:
+                on_hearing()
+            yield ("ok", "what is five plus three")
+            while not stop_event.is_set():
+                time.sleep(0.02)
+
+    fake = StreamingFakeSpeech()
+    client = TestClient(create_app(MrWhiteBridge(speech_mod=fake)))
+
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json({"type": "start"})
+        events = _drain_until(ws, lambda items: any(x["type"] == "session" and x["turns"] == 1 for x in items))
+        assert any(x["type"] == "level" and x["value"] > 0 for x in events)
+        assert any(x["type"] == "status" and x["state"] == "hearing" for x in events)
+        assert any(x["type"] == "reply" and x["rule"] == "math" and "8" in x["text"] for x in events)
+
+        ws.send_json({"type": "stop"})
+        _drain_until(ws, lambda items: any(x["type"] == "status" and x["state"] == "idle" for x in items))
+        assert fake.stream.closed is True
+
+

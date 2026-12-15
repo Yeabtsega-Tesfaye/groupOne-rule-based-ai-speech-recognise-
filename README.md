@@ -29,7 +29,7 @@ Then open `http://127.0.0.1:8000` in your browser. (The server binds to `127.0.0
 - **`mr_white/`** — Pure Python package extracted from `Mr_White.ipynb`:
   - `knowledge_base.py`, `state.py`, `personality.py`, `math_engine.py`, `engine.py`, `speech.py`
 - **`app/server.py` & `app/__main__.py`** — FastAPI + single `/ws` WebSocket server:
-  - Runs the Vosk microphone loop on a background thread with a `1.5s` timeout, serialises shared `session` access with a `threading.Lock`, taps audio chunks in memory for live orb levels, and checks WebSocket `Origin`.
+  - Streams 16 kHz microphone audio directly into Vosk (`stream_listen`) on a background thread (avoiding startup blackouts and clipped word starts), serialises shared `session` access with a `threading.Lock`, taps chunks in memory for live orb levels, and checks WebSocket `Origin`.
 - **`app/static/index.html`** — Single-file dark noir UI (inline CSS & JS, zero external network requests):
   - Audio-reactive orb, Start/Stop button, text fallback input, typed-out replies preserving line breaks, plain rendering for crisis replies, six personality theme buttons, last matched rule label, and Reset memory button.
 

@@ -199,7 +199,7 @@ class MrWhiteBridge:
         self.send_event(self.session_event())
 
     def _listen_loop(self):
-        """Background voice cycle: load model -> open mic -> calibrate -> listen loop."""
+        """Background voice cycle: load model -> open mic -> stream continuously into Vosk."""
         try:
             if getattr(self.speech, "SPEECH_BACKEND", "vosk") == "vosk":
                 self.speech.load_vosk_model()
@@ -215,6 +215,45 @@ class MrWhiteBridge:
             with mic as source:
                 if getattr(source, "stream", None) is None:
                     raise RuntimeError("Could not open the microphone stream.")
+
+                # Prefer continuous Vosk streaming (zero 1s startup blackout, no clipped words).
+                if getattr(self.speech, "SPEECH_BACKEND", "vosk") == "vosk" and hasattr(self.speech, "stream_listen"):
+                    def _emit_chunk_level(chunk):
+                        _peak, rms = self.speech.audio_levels(chunk)
+                        now = time.monotonic()
+                        if now - self.last_level_at >= LEVEL_INTERVAL:
+                            self.last_level_at = now
+                            self.send_event({"type": "level", "value": normalize_level(rms, 250.0)})
+
+                    self.send_event({"type": "status", "state": "listening"})
+                    for status, payload in self.speech.stream_listen(
+                        source,
+                        self.stop_event,
+                        on_chunk=_emit_chunk_level,
+                        on_hearing=lambda: self.send_event({"type": "status", "state": "hearing"}),
+                        on_listening=lambda: self.send_event({"type": "status", "state": "listening"}),
+                    ):
+                        if self.stop_event.is_set():
+                            break
+                        if status == "ok":
+                            norm = self.engine.normalize_text(payload)
+                            if norm and norm not in self.engine.IGNORED_UTTERANCES:
+                                errors = 0
+                                spoken = payload[:1].upper() + payload[1:]
+                                if not self.process_turn(spoken):
+                                    self.stop_event.set()
+                                    break
+                            if not self.stop_event.is_set():
+                                self.send_event({"type": "status", "state": "listening"})
+                        else:
+                            errors += 1
+                            msg = self.speech.STATUS_TEXT.get(status, "Listening error.")
+                            self.send_event({"type": "error", "message": f"{msg} ({payload})" if payload else msg})
+                            if errors >= MAX_MIC_ERRORS:
+                                break
+                    return
+
+                # Fallback for non-streaming backends or test doubles using listen().
                 source.stream = StreamTap(source.stream, self.speech.recognizer, self.on_audio_chunk)
                 self.speech.calibrate(source)
 
