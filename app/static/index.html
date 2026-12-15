@@ -1128,43 +1128,431 @@
       const band = document.getElementById("visualizer-band");
       const canvas = document.getElementById("bar-canvas");
       const ctx = canvas.getContext("2d", { alpha: true });
+      const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      const MODE_PROFILES = {
+        normal:        { rgb: [225, 232, 242], atten: 0.022, decay: 5.5, scroll: 56, amp: 1.00, jitter: 0,    sine: 0,    steps: 0, glitch: 0 },
+        sarcastic:     { rgb: [184, 255, 60],  atten: 0.024, decay: 6.2, scroll: 62, amp: 1.04, jitter: 0.09, sine: 0,    steps: 0, glitch: 0 },
+        mysterious:    { rgb: [194, 163, 255], atten: 0.011, decay: 3.1, scroll: 38, amp: 0.96, jitter: 0,    sine: 0.04, steps: 0, glitch: 0 },
+        philosophical: { rgb: [244, 183, 91],  atten: 0.016, decay: 3.6, scroll: 42, amp: 0.94, jitter: 0,    sine: 0.10, steps: 0, glitch: 0 },
+        serious:       { rgb: [122, 179, 230], atten: 0.036, decay: 7.8, scroll: 48, amp: 0.64, jitter: 0,    sine: 0,    steps: 0, glitch: 0 },
+        secret:        { rgb: [77, 245, 133],  atten: 0.020, decay: 5.0, scroll: 54, amp: 0.98, jitter: 0,    sine: 0,    steps: 7, glitch: 0.18 }
+      };
+      const CRISIS_RGB = [180, 190, 204];
+      const ERROR_RGB = [212, 88, 88];
+      const MAX_HALF = 220;
+      const TRANS_DUR = 400;
+      const ERROR_HOLD_MS = 1450;
 
       let state = "idle";
+      let prevState = "idle";
       let mode = "normal";
       let crisis = false;
+      let rawLevel = 0;
+      let smoothLevel = 0;
+      let replyPulse = 0;
+      let errorUntil = 0;
+
+      let curRgb = [225, 232, 242];
+      let rafId = null;
+      let lastMs = 0;
+      let fpsEstimate = 60;
+      let frameSamples = 0;
       let onLevelSmooth = null;
 
-      function resize() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const w = Math.max(1, band.clientWidth);
-        const h = Math.max(1, band.clientHeight);
-        canvas.width = Math.floor(w * dpr);
-        canvas.height = Math.floor(h * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, w, h);
-        ctx.fillStyle = "rgba(225, 232, 242, 0.14)";
-        ctx.fillRect(0, Math.round(h * 0.5), w, 1);
+      let transActive = false;
+      let transStart = 0;
+      let transMidFired = false;
+      let transCallback = null;
+
+      // Rolling radial history: index 0 sits at centre bar and shifts outward on both sides
+      const history = new Float32Array(MAX_HALF);
+      const nextHistory = new Float32Array(MAX_HALF);
+      const barPeaks = new Float32Array(MAX_HALF * 2);
+      let shiftAccum = 0;
+
+      let bandW = 1;
+      let bandH = 72;
+      let dpr = 1;
+      let barCount = 41;
+      let centerIdx = 20;
+      let barW = 4;
+      let gap = 3;
+      let startX = 0;
+      let totalSpan = 0;
+
+      function computeGrid() {
+        const compact = bandW < 600;
+        barW = compact ? 2.5 : 4;
+        gap = compact ? 2 : 3;
+        const pitch = barW + gap;
+        const padX = Math.max(16, Math.round(bandW * 0.04));
+        const usable = Math.max(80, bandW - padX * 2);
+        let count = Math.floor((usable + gap) / pitch);
+        count = Math.min(MAX_HALF * 2 - 1, Math.max(11, count));
+        if (count % 2 === 0) count -= 1;
+
+        barCount = count;
+        centerIdx = (barCount - 1) >> 1;
+        totalSpan = barCount * barW + (barCount - 1) * gap;
+        startX = (bandW - totalSpan) * 0.5;
       }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        bandW = Math.max(1, band.clientWidth);
+        bandH = Math.max(1, band.clientHeight);
+        canvas.width = Math.floor(bandW * dpr);
+        canvas.height = Math.floor(bandH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        computeGrid();
+        drawFrame(performance.now(), 0.016);
+      }
+
+      function needsReducedLoop() {
+        if (!reducedQuery.matches || crisis || document.hidden) return false;
+        const compressed = Math.pow(rawLevel, 0.58);
+        return Math.abs(compressed - smoothLevel) > 0.002 || replyPulse > 0.01 || errorUntil > performance.now();
+      }
+
+      function strokeCapsule(cx, midY, halfLen, lineW) {
+        const r = lineW * 0.5;
+        const shaft = Math.max(0.01, halfLen - r);
+        ctx.beginPath();
+        ctx.moveTo(cx, midY - shaft);
+        ctx.lineTo(cx, midY + shaft);
+        ctx.stroke();
+      }
+
+      function pushRadialSample(centreEnergy, dtSec, prof) {
+        const reduced = reducedQuery.matches;
+        const scrollRate = reduced ? 32 : prof.scroll;
+        shiftAccum += scrollRate * dtSec;
+        const steps = Math.min(6, Math.floor(shiftAccum));
+        if (steps > 0) {
+          shiftAccum -= steps;
+          nextHistory.set(history);
+          const limit = Math.min(MAX_HALF - 1, centerIdx + 2);
+          for (let s = 0; s < steps; s += 1) {
+            for (let d = limit; d >= 1; d -= 1) {
+              nextHistory[d] = nextHistory[d - 1];
+            }
+            nextHistory[0] = centreEnergy;
+          }
+          history.set(nextHistory);
+        }
+        // Keep centre bar strictly current between shift ticks
+        history[0] = history[0] + (centreEnergy - history[0]) * Math.min(1, dtSec * 36);
+      }
+
+      function drawFrame(nowMs, dtSec) {
+        const tSec = nowMs * 0.001;
+        const reduced = reducedQuery.matches;
+        const prof = MODE_PROFILES[mode] || MODE_PROFILES.normal;
+        if (state === "error" && nowMs >= errorUntil) {
+          state = prevState;
+        }
+        const inError = !crisis && (state === "error" || nowMs < errorUntil);
+
+        // Smooth real mic level (fast attack, slow decay; slower under reduced motion)
+        const compressed = Math.pow(rawLevel, 0.58);
+        const attackRate = reduced ? 5.5 : 26;
+        const decayRate = reduced ? 2.4 : prof.decay;
+        const rate = compressed > smoothLevel
+          ? 1 - Math.exp(-attackRate * dtSec)
+          : 1 - Math.exp(-decayRate * dtSec);
+        smoothLevel += (compressed - smoothLevel) * rate;
+        if (smoothLevel < 0.001) smoothLevel = 0;
+        if (onLevelSmooth) onLevelSmooth(smoothLevel);
+
+        replyPulse = Math.max(0, replyPulse - dtSec * 3.8);
+
+        let transFactor = 1;
+        if (transActive) {
+          const p = Math.min(1, (nowMs - transStart) / TRANS_DUR);
+          if (p >= 0.5 && !transMidFired) {
+            transMidFired = true;
+            if (transCallback) transCallback();
+          }
+          transFactor = p < 0.5 ? 1 - p * 2 : (p - 0.5) * 2;
+          transFactor = 0.14 + 0.86 * transFactor;
+          if (p >= 1) {
+            transActive = false;
+            transCallback = null;
+          }
+        }
+
+        const destRgb = crisis ? CRISIS_RGB : (inError ? ERROR_RGB : prof.rgb);
+        const rgbRate = (reduced || crisis) ? 1 : 1 - Math.exp(-10 * dtSec);
+        curRgb[0] += (destRgb[0] - curRgb[0]) * rgbRate;
+        curRgb[1] += (destRgb[1] - curRgb[1]) * rgbRate;
+        curRgb[2] += (destRgb[2] - curRgb[2]) * rgbRate;
+        const r = Math.round(curRgb[0]);
+        const g = Math.round(curRgb[1]);
+        const b = Math.round(curRgb[2]);
+
+        // Centre sample energy from live state + real mic level / typewriter impulse
+        let centreEnergy = 0.03;
+        if (crisis) {
+          centreEnergy = 0.04;
+        } else if (state === "idle") {
+          centreEnergy = reduced
+            ? 0.04
+            : 0.042 + 0.036 * (0.5 + 0.5 * Math.sin(tSec * 1.45));
+        } else if (state === "listening") {
+          const ambient = reduced ? 0.08 : 0.08 + 0.028 * Math.sin(tSec * 2.1);
+          centreEnergy = Math.max(ambient, smoothLevel * 0.92);
+        } else if (state === "hearing") {
+          centreEnergy = Math.max(0.08, smoothLevel * 1.05);
+        } else if (state === "processing") {
+          centreEnergy = reduced ? 0.12 : 0.065;
+        } else if (state === "replying") {
+          centreEnergy = 0.055 + replyPulse * 0.78 + smoothLevel * 0.35;
+        } else if (inError) {
+          centreEnergy = 0.07 + smoothLevel * 0.35;
+        }
+        if (inError) centreEnergy *= 0.52;
+
+        if (crisis) {
+          history.fill(0.04);
+          barPeaks.fill(0);
+        } else {
+          pushRadialSample(centreEnergy, dtSec, prof);
+        }
+
+        ctx.clearRect(0, 0, bandW, bandH);
+
+        const midY = bandH * 0.5;
+        const maxHalfH = Math.max(12, bandH * 0.42);
+        const horizonY = Math.round(midY) + 0.5;
+        const horizonAlpha = crisis ? 0.12 : (inError ? 0.15 : 0.17);
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${horizonAlpha})`;
+        ctx.fillRect(Math.max(0, startX - 10), horizonY, Math.min(bandW, totalSpan + 20), 1);
+
+        const sweepNorm = (!crisis && !reduced && state === "processing")
+          ? ((tSec * 0.72) % 1.24) - 0.12
+          : -1;
+        const coreR = Math.min(255, Math.round(255 * 0.84 + r * 0.16));
+        const coreG = Math.min(255, Math.round(255 * 0.84 + g * 0.16));
+        const coreB = Math.min(255, Math.round(255 * 0.84 + b * 0.16));
+        const glowW = barW + (barW < 3 ? 4.5 : 6.5);
+        const coreW = Math.max(1.4, barW * 0.56);
+        const pitch = barW + gap;
+        const glitchTick = (!crisis && !reduced && prof.glitch > 0) ? Math.floor(tSec * 11) : 0;
+
+        ctx.lineCap = "round";
+
+        for (let i = 0; i < barCount; i += 1) {
+          const dist = Math.abs(i - centerIdx);
+          const distNorm = centerIdx > 0 ? dist / centerIdx : 0;
+          const x = startX + i * pitch;
+          const cx = x + barW * 0.5;
+
+          // Edge envelope softens bars cleanly at band ends
+          const edgeEnv = distNorm > 0.82
+            ? 0.28 + 0.72 * Math.cos(((distNorm - 0.82) / 0.18) * (Math.PI * 0.5))
+            : 1;
+
+          let val = 0.04;
+          if (crisis) {
+            val = 0.036 * (0.72 + 0.28 * edgeEnv);
+          } else {
+            const frac = Math.max(0, Math.min(1, shiftAccum));
+            const hCur = history[Math.min(MAX_HALF - 1, dist)];
+            const hPrev = dist > 0 ? history[Math.min(MAX_HALF - 1, dist - 1)] : hCur;
+            const sample = hCur * (1 - frac) + hPrev * frac;
+            const distAtten = Math.exp(-dist * prof.atten);
+            val = Math.max(0.03, sample * distAtten);
+
+            if (sweepNorm >= 0) {
+              const xNorm = barCount > 1 ? i / (barCount - 1) : 0.5;
+              const beam = (xNorm - sweepNorm) / 0.085;
+              val = Math.max(val, 0.06 + Math.exp(-beam * beam) * 0.76);
+            }
+
+            val *= prof.amp;
+            if (!reduced) {
+              if (prof.jitter > 0) {
+                const snap = Math.sin(tSec * 23 + i * 2.7) * prof.jitter;
+                val = Math.max(0.02, val * (1 + snap));
+              }
+              if (prof.sine > 0) {
+                val *= 1 - prof.sine * 0.5 + prof.sine * Math.sin(tSec * 2.0 - dist * 0.22);
+              }
+              if (prof.steps > 0) {
+                val = Math.max(0.03, Math.round(val * prof.steps) / prof.steps);
+                const hash = ((i * 73 + glitchTick * 197) % 97);
+                if (hash === 0 || hash === 13) {
+                  val = Math.min(0.95, val + prof.glitch);
+                }
+              }
+            }
+
+            val = Math.min(1, val * transFactor) * edgeEnv;
+          }
+
+          if (!crisis && !reduced) {
+            barPeaks[i] = val >= barPeaks[i]
+              ? val
+              : Math.max(val, barPeaks[i] - dtSec * 0.38);
+          } else {
+            barPeaks[i] = val;
+          }
+
+          const minSlitH = Math.max(1.6, coreW * 0.65);
+          const halfH = Math.max(minSlitH, val * maxHalfH);
+          const intensity = Math.min(1, 0.18 + val * 1.12);
+
+          // 1. Wide low-opacity accent glow pass (no slow shadowBlur)
+          if (!crisis || val > 0.02) {
+            const glowAlpha = (crisis ? 0.07 : 0.08 + intensity * 0.19) * edgeEnv;
+            ctx.lineWidth = glowW;
+            ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${glowAlpha.toFixed(3)})`;
+            strokeCapsule(cx, midY, halfH + 2, glowW);
+          }
+
+          // 2. Crisp near-white slit core
+          const coreAlpha = (crisis ? 0.34 : 0.24 + intensity * 0.70) * edgeEnv;
+          ctx.lineWidth = coreW;
+          ctx.strokeStyle = `rgba(${coreR}, ${coreG}, ${coreB}, ${coreAlpha.toFixed(3)})`;
+          strokeCapsule(cx, midY, halfH, coreW);
+
+          // 3. Subtle mirrored peak caps
+          if (!crisis && !reduced && barPeaks[i] - val > 0.025) {
+            const peakHalfH = Math.max(minSlitH, barPeaks[i] * maxHalfH) + 3;
+            const capAlpha = Math.min(0.55, (0.20 + barPeaks[i] * 0.45) * edgeEnv);
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${capAlpha.toFixed(3)})`;
+            ctx.fillRect(x + (barW - coreW) * 0.5, midY - peakHalfH, coreW, 1.5);
+            ctx.fillRect(x + (barW - coreW) * 0.5, midY + peakHalfH - 1.5, coreW, 1.5);
+          }
+        }
+      }
+
+      function tick(nowMs) {
+        if (document.hidden || crisis) {
+          rafId = null;
+          return;
+        }
+        const reduced = reducedQuery.matches;
+        if (reduced && !needsReducedLoop()) {
+          rafId = null;
+          drawFrame(nowMs, 0.016);
+          return;
+        }
+        const dtMs = lastMs ? Math.min(64, nowMs - lastMs) : 16.67;
+        lastMs = nowMs;
+        if (dtMs > 0) {
+          frameSamples += 1;
+          fpsEstimate = fpsEstimate * 0.92 + (1000 / dtMs) * 0.08;
+        }
+        drawFrame(nowMs, dtMs * 0.001);
+        rafId = window.requestAnimationFrame(tick);
+      }
+
+      function startLoop() {
+        if (rafId !== null || document.hidden || crisis) return;
+        if (reducedQuery.matches && !needsReducedLoop()) return;
+        lastMs = 0;
+        rafId = window.requestAnimationFrame(tick);
+      }
+
+      function stopLoop() {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stopLoop();
+        else if (reducedQuery.matches) drawFrame(performance.now(), 0.016);
+        else startLoop();
+      });
 
       if (window.ResizeObserver) new ResizeObserver(resize).observe(band);
       window.addEventListener("resize", resize);
+      if (reducedQuery.addEventListener) {
+        reducedQuery.addEventListener("change", () => {
+          if (reducedQuery.matches) {
+            stopLoop();
+            drawFrame(performance.now(), 0.016);
+          } else {
+            startLoop();
+          }
+        });
+      }
+
       resize();
+      startLoop();
 
       return {
-        setState(next) { state = next || "idle"; },
-        setLevel(val) { if (onLevelSmooth) onLevelSmooth(Math.max(0, Math.min(1, Number(val) || 0))); },
-        setMode(next) { mode = next || "normal"; },
+        setState(next) {
+          const target = next || "idle";
+          if (target === "error") {
+            if (state !== "error") prevState = state;
+            state = "error";
+            if (!crisis) errorUntil = performance.now() + ERROR_HOLD_MS;
+          } else {
+            state = target;
+            prevState = target;
+          }
+          if (reducedQuery.matches) {
+            drawFrame(performance.now(), 0.016);
+            if (needsReducedLoop()) startLoop();
+          }
+        },
+        setLevel(val) {
+          rawLevel = Math.max(0, Math.min(1, Number(val) || 0));
+          if (reducedQuery.matches) {
+            startLoop();
+          }
+        },
+        setMode(next) {
+          mode = next in MODE_PROFILES ? next : "normal";
+          if (reducedQuery.matches) drawFrame(performance.now(), 0.016);
+        },
         setCrisis(active) {
           crisis = Boolean(active);
           band.classList.toggle("is-crisis", crisis);
+          if (crisis) {
+            errorUntil = 0;
+            stopLoop();
+            drawFrame(performance.now(), 0.016);
+          } else {
+            drawFrame(performance.now(), 0.016);
+            startLoop();
+          }
         },
-        pulseReply() {},
-        triggerTransition(onMid) { if (onMid) onMid(); },
+        pulseReply(strength = 0.85) {
+          replyPulse = Math.max(replyPulse, strength);
+          if (reducedQuery.matches) startLoop();
+        },
+        triggerTransition(onMid) {
+          if (reducedQuery.matches) {
+            if (onMid) onMid();
+            drawFrame(performance.now(), 0.016);
+            return;
+          }
+          transActive = true;
+          transStart = performance.now();
+          transMidFired = false;
+          transCallback = onMid || null;
+        },
         onLevel(cb) { onLevelSmooth = cb; },
-        getStats() { return { fps: 60, state, mode, crisis }; }
+        getStats() {
+          return {
+            fps: Math.round(fpsEstimate),
+            frames: frameSamples,
+            bars: barCount,
+            state,
+            mode,
+            crisis
+          };
+        }
       };
     })();
     const Stage = BarStage;
+    window.BarStage = BarStage;
 
     /* =====================================================================
        SECTION 6: APPLICATION CONTROLLER, TOP MODE BAR, SUBTITLES & DRAWER
@@ -1555,6 +1943,7 @@
           } else if (msg.type === "error") {
             errorToast.textContent = msg.message;
             errorToast.hidden = false;
+            Stage.setState("error");
             syncSubtitleOverflow();
           }
         });
