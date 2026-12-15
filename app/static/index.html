@@ -2,19 +2,56 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Mr. White</title>
   <style>
-    /* Six personality themes expressed via CSS variables on <body data-mode="..."> */
+    /* =====================================================================
+       SECTION 1: DESIGN TOKENS & THEME VARIABLES
+       Preserves the existing obsidian + 6-mode accent palette while adding
+       fluid typography, spacing, radii, and motion timing tokens.
+       ===================================================================== */
     :root {
       --bg: #08090c;
       --panel: #101319;
+      --dock-bg: rgba(16, 19, 25, 0.72);
+      --dock-bg-solid: #101319;
+      --drawer-bg: rgba(12, 15, 20, 0.92);
       --border: rgba(255, 255, 255, 0.13);
+      --border-strong: rgba(255, 255, 255, 0.24);
       --text: #eef2f7;
       --muted: #9aa5b5;
+      --dim: #6f7b8d;
       --accent: #dce4ef;
       --accent-rgb: 220, 228, 239;
       --ink: #08090c;
+      --danger: #f87171;
+      --danger-rgb: 248, 113, 113;
+
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-serif: Georgia, "Iowan Old Style", "Times New Roman", Times, serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --text-xs: clamp(0.70rem, 0.66rem + 0.18vw, 0.78rem);
+      --text-sm: clamp(0.82rem, 0.78rem + 0.20vw, 0.90rem);
+      --text-base: clamp(0.95rem, 0.90rem + 0.24vw, 1.05rem);
+      --text-reply: clamp(1.12rem, 0.98rem + 0.75vw, 1.52rem);
+
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 24px;
+      --space-6: 32px;
+
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-pill: 999px;
+
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+      --dur-fast: 180ms;
+      --dur-med: 380ms;
+      --dur-slow: 620ms;
     }
 
     body[data-mode="normal"] {
@@ -59,255 +96,338 @@
       --accent-rgb: 77, 245, 133;
     }
 
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      min-height: 100dvh;
-      background: radial-gradient(circle at 50% 18%, rgba(var(--accent-rgb), 0.12), transparent 55%), var(--bg);
-      color: var(--text);
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      display: flex;
-      justify-content: center;
-      padding: 20px 14px;
-      transition: background-color 350ms ease, color 250ms ease;
+    /* =====================================================================
+       SECTION 2: FULL-VIEWPORT LAYOUT, TYPOGRAPHY, DOCK & ACCESSIBILITY
+       ===================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
     }
 
-    .stage {
+    html, body {
+      margin: 0;
+      padding: 0;
       width: 100%;
-      max-width: 780px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-      transition: background-color 350ms ease, border-color 300ms ease;
+      height: 100%;
+      min-height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      transition: background-color var(--dur-med) var(--ease-soft),
+                  color var(--dur-fast) var(--ease-soft);
     }
 
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
-    }
-
-    h1 {
-      margin: 0;
-      font-family: Georgia, serif;
-      font-size: 1.35rem;
-      letter-spacing: 0.16em;
-    }
-
-    body[data-mode="secret"]:not(.crisis-plain) h1 {
-      animation: secret-flicker 4.5s infinite;
-    }
-
-    .meta {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.78rem;
-      color: var(--muted);
-    }
-
-    .badge {
-      padding: 2px 8px;
-      border-radius: 999px;
-      border: 1px solid rgba(var(--accent-rgb), 0.45);
-      color: var(--accent);
-      background: rgba(var(--accent-rgb), 0.1);
-    }
-
-    .orb-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      padding: 4px 0;
-    }
-
-    .orb-box {
-      position: relative;
-      width: 180px;
-      height: 180px;
-      display: grid;
-      place-items: center;
-    }
-
-    canvas { width: 100%; height: 100%; display: block; }
-
-    .state-tag {
+    .sr-only {
       position: absolute;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.76rem;
-      letter-spacing: 0.16em;
-      color: var(--accent);
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Full-bleed hero canvas layer behind all UI chrome */
+    .hero-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 0;
       pointer-events: none;
     }
 
-    .partial-line {
-      min-height: 1.25em;
-      font-size: 0.84rem;
-      font-style: italic;
-      color: var(--muted);
-      text-align: center;
-      max-width: 90%;
+    .film-grain {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.045;
+      mix-blend-mode: overlay;
     }
 
-    .partial-line[hidden] { display: none; }
-
-    .error-bar {
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(248, 113, 113, 0.45);
-      background: rgba(127, 29, 29, 0.25);
-      color: #fecaca;
-      font-size: 0.88rem;
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: radial-gradient(
+        ellipse at 50% 42%,
+        transparent 38%,
+        rgba(4, 5, 8, 0.72) 100%
+      );
     }
 
-    .error-bar[hidden] { display: none; }
+    /* Foreground viewport layout: top bar, lower-third subtitles, bottom floating dock */
+    .viewport {
+      position: relative;
+      z-index: 3;
+      width: 100%;
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding-top: max(var(--space-4), env(safe-area-inset-top));
+      padding-right: max(var(--space-4), env(safe-area-inset-right));
+      padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+      padding-left: max(var(--space-4), env(safe-area-inset-left));
+    }
 
-    .log {
-      min-height: 210px;
-      max-height: 360px;
-      overflow-y: auto;
+    /* Top quiet header */
+    .top-bar {
       display: flex;
-      flex-direction: column;
-      gap: 12px;
-      padding: 14px;
-      background: rgba(0, 0, 0, 0.35);
-      border: 1px solid var(--border);
-      border-radius: 10px;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      min-height: 28px;
     }
 
-    .line-you {
-      padding-left: 10px;
-      border-left: 2px solid rgba(154, 165, 181, 0.45);
+    .wordmark {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      letter-spacing: 0.24em;
+      font-weight: 500;
       color: var(--muted);
-      font-size: 0.94rem;
-      white-space: pre-wrap;
+      text-transform: uppercase;
+      white-space: nowrap;
     }
 
-    .line-white {
-      padding: 9px 12px;
-      border-left: 2px solid var(--accent);
-      background: rgba(var(--accent-rgb), 0.06);
-      font-family: Georgia, serif;
-      font-size: 1rem;
-      line-height: 1.5;
-      white-space: pre-wrap;
-    }
-
-    body[data-mode="secret"] .line-white:not(.crisis) {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.92rem;
-    }
-
-    /* Crisis rule renders calmly and plainly with zero effects or theme flair */
-    .line-white.crisis {
-      background: #15181e;
-      border-left: 3px solid #cbd5e1;
-      color: #f8fafc;
-      font-family: system-ui, -apple-system, sans-serif;
-      animation: none !important;
-      transition: none !important;
-    }
-
-    .speaker {
-      display: block;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.72rem;
-      letter-spacing: 0.1em;
-      margin-bottom: 3px;
-      color: var(--accent);
-    }
-
-    .line-you .speaker { color: var(--muted); }
-    .line-white.crisis .speaker { color: #cbd5e1; }
-
-    .row {
+    .status-strip {
+      margin: 0;
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
+      justify-content: flex-end;
+      gap: var(--space-2) var(--space-4);
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      color: var(--dim);
     }
 
-    form { flex: 1 1 220px; display: flex; gap: 8px; }
+    .status-pair {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+    }
 
-    input {
-      flex: 1;
-      min-width: 0;
-      min-height: 40px;
-      padding: 8px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: rgba(0, 0, 0, 0.35);
+    .status-pair dt {
+      color: var(--dim);
+    }
+
+    .status-pair dd {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .status-pair dd.is-live {
+      color: var(--accent);
+    }
+
+    /* Lower-third subtitle stage (column capped at ~62ch) */
+    .subtitle-stage {
+      align-self: end;
+      justify-self: center;
+      width: 100%;
+      max-width: min(62ch, 100%);
+      padding-bottom: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: var(--space-3);
+      min-height: 0;
+    }
+
+    .subtitle-stack {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+
+    .subtitle-you {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .subtitle-white {
+      font-family: var(--font-serif);
+      font-size: var(--text-reply);
+      line-height: 1.48;
       color: var(--text);
-      font-size: 0.95rem;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.78);
     }
 
-    button {
-      min-height: 40px;
-      padding: 7px 14px;
-      border-radius: 8px;
+    .partial-whisper {
+      font-size: var(--text-sm);
+      font-style: italic;
+      color: var(--muted);
+      min-height: 1.3em;
+    }
+
+    .partial-whisper[hidden] { display: none; }
+
+    .error-toast {
+      align-self: center;
+      max-width: min(56ch, 100%);
+      padding: var(--space-2) var(--space-3);
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(var(--danger-rgb), 0.45);
+      background: rgba(65, 16, 16, 0.75);
+      color: #fecaca;
+      font-size: var(--text-sm);
+      margin-bottom: var(--space-2);
+    }
+
+    .error-toast[hidden] { display: none; }
+
+    /* Crisis calm panel */
+    .crisis-panel {
+      padding: var(--space-4);
+      border-radius: var(--radius-sm);
+      border: 1px solid #cbd5e1;
+      background: #14171d;
+      color: #f8fafc;
+      font-family: var(--font-sans);
+      font-size: var(--text-base);
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+
+    .crisis-panel[hidden] { display: none; }
+
+    /* Floating glass control dock */
+    .dock-row {
+      display: flex;
+      justify-content: center;
+      padding-top: var(--space-2);
+    }
+
+    .dock {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      width: 100%;
+      max-width: 680px;
+      padding: 6px 8px;
+      border-radius: var(--radius-pill);
       border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.06);
+      background: var(--dock-bg-solid);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+      transition: border-color var(--dur-med) var(--ease-soft);
+    }
+
+    @supports (backdrop-filter: blur(14px)) or (-webkit-backdrop-filter: blur(14px)) {
+      .dock {
+        background: var(--dock-bg);
+        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: blur(16px);
+      }
+    }
+
+    .icon-btn {
+      position: relative;
+      display: inline-grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 50%;
+      background: transparent;
       color: var(--text);
       cursor: pointer;
-      font-size: 0.88rem;
+      flex-shrink: 0;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-fast) var(--ease-out);
     }
 
-    button.primary {
-      background: var(--accent);
-      color: var(--ink);
-      border-color: var(--accent);
-      font-weight: 600;
-      min-width: 120px;
+    .icon-btn svg {
+      width: 20px;
+      height: 20px;
+      display: block;
     }
 
-    button.primary.active {
-      background: #f87171;
-      border-color: #f87171;
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: var(--border);
     }
 
-    .modes { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
-
-    .mode-btn {
-      min-height: 34px;
-      padding: 4px 11px;
-      border-radius: 999px;
-      font-size: 0.8rem;
+    .icon-btn:active {
+      transform: scale(0.96);
     }
 
-    .mode-btn.active {
-      border-color: var(--accent);
-      color: var(--accent);
-      background: rgba(var(--accent-rgb), 0.15);
-    }
-
-    button.reset {
-      border-color: rgba(248, 113, 113, 0.35);
-      color: #fca5a5;
-      background: transparent;
-      min-height: 34px;
-      font-size: 0.8rem;
-    }
-
-    button:focus-visible, input:focus-visible {
+    .icon-btn:focus-visible,
+    .command-input:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
 
-    @keyframes secret-flicker {
-      0%, 94%, 100% { text-shadow: none; }
-      96% { text-shadow: -1px 0 #4df585, 1px 0 #38bdf8; }
+    .icon-btn.mic-btn {
+      background: rgba(var(--accent-rgb), 0.14);
+      border-color: rgba(var(--accent-rgb), 0.35);
+      color: var(--accent);
+    }
+
+    .icon-btn.mic-btn.is-active {
+      background: rgba(var(--danger-rgb), 0.2);
+      border-color: rgba(var(--danger-rgb), 0.65);
+      color: #fecaca;
+    }
+
+    .command-form {
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      gap: var(--space-1);
+      min-width: 0;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: var(--radius-pill);
+      padding-left: var(--space-3);
+      padding-right: 2px;
+    }
+
+    .command-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 40px;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: var(--text-base);
+    }
+
+    .command-input::placeholder {
+      color: var(--dim);
+    }
+
+    .icon-btn.mode-trigger {
+      color: var(--accent);
+      border-color: rgba(var(--accent-rgb), 0.28);
+    }
+
+    @media (max-width: 560px) {
+      .dock {
+        gap: 4px;
+        padding: 5px 6px;
+      }
+
+      .status-strip {
+        gap: 4px 10px;
+      }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -319,265 +439,353 @@
   </style>
 </head>
 <body data-mode="normal">
-  <main class="stage">
-    <header>
-      <h1>MR. WHITE</h1>
-      <div class="meta">
-        <span>last rule: <strong id="last-rule" class="badge">none</strong></span>
-        <span id="mode-label" class="badge">normal</span>
-      </div>
+  <!-- =====================================================================
+       SECTION 3: INLINE SVG ICON SPRITE (ZERO EXTERNAL ASSETS)
+       ===================================================================== -->
+  <svg hidden aria-hidden="true">
+    <defs>
+      <symbol id="ico-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="2.5" width="6" height="11" rx="3"></rect>
+        <path d="M5 10.5a7 7 0 0 0 14 0"></path>
+        <path d="M12 17.5v4"></path>
+        <path d="M8.5 21.5h7"></path>
+      </symbol>
+      <symbol id="ico-stop" viewBox="0 0 24 24" fill="currentColor">
+        <rect x="6.5" y="6.5" width="11" height="11" rx="2"></rect>
+      </symbol>
+      <symbol id="ico-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12h13"></path>
+        <path d="M13 6l6 6-6 6"></path>
+      </symbol>
+      <symbol id="ico-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+        <path d="M3 3v5h5"></path>
+      </symbol>
+      <symbol id="ico-log" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 6h12"></path>
+        <path d="M8 12h12"></path>
+        <path d="M8 18h12"></path>
+        <circle cx="4" cy="6" r="1"></circle>
+        <circle cx="4" cy="12" r="1"></circle>
+        <circle cx="4" cy="18" r="1"></circle>
+      </symbol>
+      <symbol id="ico-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.2-2.5 3.8"></path>
+        <circle cx="12" cy="17.2" r="0.6" fill="currentColor"></circle>
+      </symbol>
+      <symbol id="mode-normal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <circle cx="12" cy="12" r="7.5"></circle>
+      </symbol>
+      <symbol id="mode-sarcastic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M6.5 14.5c2.5 2.2 6.8 1.8 11-2"></path>
+        <path d="M8.5 9.2h.01"></path>
+        <path d="M15.5 8.5h.01"></path>
+      </symbol>
+      <symbol id="mode-mysterious" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2.5 12s3.8-5.5 9.5-5.5S21.5 12 21.5 12s-3.8 5.5-9.5 5.5S2.5 12 2.5 12Z"></path>
+        <circle cx="12" cy="12" r="2.2"></circle>
+        <path d="M4 19h16"></path>
+      </symbol>
+      <symbol id="mode-philosophical" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18.2 15.2a4 4 0 0 1-5.6-3.2 4 4 0 0 0-5.6-3.2 4 4 0 1 0 0 6.4 4 4 0 0 0 5.6-3.2 4 4 0 0 1 5.6 3.2 4 4 0 1 0 0-6.4"></path>
+      </symbol>
+      <symbol id="mode-serious" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M5 12h14"></path>
+      </symbol>
+      <symbol id="mode-secret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="7.5" cy="12" r="3.5"></circle>
+        <path d="M11 12h9.5"></path>
+        <path d="M17.5 12v3"></path>
+        <path d="M20.5 12v2"></path>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- =====================================================================
+       SECTION 4: FULL-BLEED DOM STRUCTURE
+       ===================================================================== -->
+  <canvas id="hero-canvas" class="hero-canvas" aria-hidden="true"></canvas>
+
+  <svg class="film-grain" aria-hidden="true">
+    <filter id="grain-filter">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"></feTurbulence>
+    </filter>
+    <rect width="100%" height="100%" filter="url(#grain-filter)"></rect>
+  </svg>
+
+  <div class="vignette" aria-hidden="true"></div>
+
+  <div class="viewport">
+    <header class="top-bar">
+      <h1 class="wordmark">MR. WHITE</h1>
+      <dl class="status-strip" aria-label="Agent status">
+        <div class="status-pair">
+          <dt>model</dt>
+          <dd id="stat-model">vosk</dd>
+        </div>
+        <div class="status-pair">
+          <dt>mic</dt>
+          <dd id="stat-mic">off</dd>
+        </div>
+        <div class="status-pair">
+          <dt>thresh</dt>
+          <dd id="stat-threshold">&mdash;</dd>
+        </div>
+        <div class="status-pair">
+          <dt>rule</dt>
+          <dd id="stat-rule">none</dd>
+        </div>
+      </dl>
     </header>
 
-    <div class="orb-wrap">
-      <div class="orb-box">
-        <canvas id="orb" width="240" height="240" aria-hidden="true"></canvas>
-        <span id="state-tag" class="state-tag">IDLE</span>
+    <main class="subtitle-stage" aria-live="polite" aria-label="Conversation subtitles">
+      <div id="error-toast" class="error-toast" role="alert" hidden></div>
+      <div id="crisis-panel" class="crisis-panel" hidden></div>
+      <div id="partial-whisper" class="partial-whisper" hidden></div>
+      <div id="subtitle-stack" class="subtitle-stack"></div>
+    </main>
+
+    <footer class="dock-row">
+      <div class="dock" role="region" aria-label="Controls">
+        <button id="mic-btn" type="button" class="icon-btn mic-btn" aria-label="Start listening" title="Start listening (Space)">
+          <svg aria-hidden="true"><use id="mic-icon-use" href="#ico-mic"></use></svg>
+        </button>
+
+        <form id="command-form" class="command-form">
+          <label for="command-input" class="sr-only">Message Mr. White</label>
+          <input id="command-input" class="command-input" type="text" placeholder="say something..." autocomplete="off" maxlength="500">
+          <button id="send-btn" type="submit" class="icon-btn" aria-label="Send message" title="Send (Enter)">
+            <svg aria-hidden="true"><use href="#ico-send"></use></svg>
+          </button>
+        </form>
+
+        <button id="mode-btn" type="button" class="icon-btn mode-trigger" aria-label="Personality mode: normal" title="Switch mode (1-6)">
+          <svg aria-hidden="true"><use id="mode-icon-use" href="#mode-normal"></use></svg>
+        </button>
+
+        <button id="log-btn" type="button" class="icon-btn" aria-label="Open conversation log" title="Conversation log (L)">
+          <svg aria-hidden="true"><use href="#ico-log"></use></svg>
+        </button>
+
+        <button id="reset-btn" type="button" class="icon-btn" aria-label="Reset memory" title="Hold to reset memory">
+          <svg aria-hidden="true"><use href="#ico-reset"></use></svg>
+        </button>
+
+        <button id="help-btn" type="button" class="icon-btn" aria-label="Keyboard shortcuts" title="Shortcuts (?)">
+          <svg aria-hidden="true"><use href="#ico-help"></use></svg>
+        </button>
       </div>
-      <div id="partial-line" class="partial-line" hidden></div>
-    </div>
-
-    <div id="error-box" class="error-bar" role="alert" hidden></div>
-
-    <section id="log" class="log" role="log" aria-live="polite"></section>
-
-    <div class="row">
-      <button id="mic-btn" type="button" class="primary">Start</button>
-      <form id="chat-form">
-        <input id="chat-input" type="text" placeholder="Type to Mr. White..." autocomplete="off">
-        <button type="submit">Send</button>
-      </form>
-    </div>
-
-    <div class="row">
-      <div class="modes" role="group" aria-label="Personality modes">
-        <button type="button" class="mode-btn active" data-mode="normal">Normal</button>
-        <button type="button" class="mode-btn" data-mode="sarcastic">Sarcastic</button>
-        <button type="button" class="mode-btn" data-mode="mysterious">Mysterious</button>
-        <button type="button" class="mode-btn" data-mode="philosophical">Philosophical</button>
-        <button type="button" class="mode-btn" data-mode="serious">Serious</button>
-        <button type="button" class="mode-btn" data-mode="secret">Secret</button>
-      </div>
-      <button id="reset-btn" type="button" class="reset">Reset memory</button>
-    </div>
-  </main>
+    </footer>
+  </div>
 
   <script>
-    const body = document.body;
-    const logEl = document.getElementById("log");
-    const micBtn = document.getElementById("mic-btn");
-    const chatForm = document.getElementById("chat-form");
-    const chatInput = document.getElementById("chat-input");
-    const resetBtn = document.getElementById("reset-btn");
-    const stateTag = document.getElementById("state-tag");
-    const partialLine = document.getElementById("partial-line");
-    const lastRuleEl = document.getElementById("last-rule");
-    const modeLabel = document.getElementById("mode-label");
-    const errorBox = document.getElementById("error-box");
-    const modeButtons = Array.from(document.querySelectorAll(".mode-btn"));
-    const canvas = document.getElementById("orb");
-    const ctx = canvas.getContext("2d");
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    /* =====================================================================
+       SECTION 5: PLACEHOLDER HERO STAGE (REPLACED IN PASS 2 WITH "THE WINDOW")
+       ===================================================================== */
+    const Stage = (() => {
+      const canvas = document.getElementById("hero-canvas");
+      const ctx = canvas.getContext("2d");
+      let state = "idle";
+      let level = 0;
+      let mode = "normal";
+      let crisis = false;
 
-    let ws = null;
-    let agentState = "idle";
-    let micLevel = 0;
-    let smoothLevel = 0;
-    let typingTimer = null;
-    let currentMode = "normal";
-
-    // Read the current theme accent colour so the orb matches the active personality.
-    function accentRgb() {
-      if (body.classList.contains("crisis-plain")) return "203, 213, 225";
-      return getComputedStyle(body).getPropertyValue("--accent-rgb").trim() || "225, 232, 242";
-    }
-
-    function applyMode(mode) {
-      currentMode = mode;
-      body.setAttribute("data-mode", mode);
-      modeLabel.textContent = mode;
-      modeButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === mode));
-    }
-
-    function updateState(state) {
-      agentState = state;
-      stateTag.textContent = state.toUpperCase();
-      const active = state === "listening" || state === "hearing";
-      micBtn.textContent = active ? "Stop" : "Start";
-      micBtn.classList.toggle("active", active);
-      if (state === "idle" || state === "listening") {
-        partialLine.textContent = "";
-        partialLine.hidden = true;
-      }
-      if (state === "idle") micLevel = 0;
-    }
-
-    function showError(msg) {
-      errorBox.textContent = msg;
-      errorBox.hidden = false;
-    }
-
-    function clearError() {
-      errorBox.textContent = "";
-      errorBox.hidden = true;
-    }
-
-    // All user and agent text uses textContent (never raw HTML markup) to prevent injection.
-    function addMessage(speaker, text, extraClass = "", typewriter = false) {
-      const box = document.createElement("div");
-      box.className = extraClass;
-
-      const label = document.createElement("span");
-      label.className = "speaker";
-      label.textContent = speaker;
-
-      const bodyText = document.createElement("span");
-      box.appendChild(label);
-      box.appendChild(bodyText);
-      logEl.appendChild(box);
-
-      if (!typewriter || reducedMotion.matches) {
-        bodyText.textContent = text;
-        logEl.scrollTop = logEl.scrollHeight;
-        return;
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+        canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+        draw();
       }
 
-      if (typingTimer) clearTimeout(typingTimer);
-      stateTag.textContent = "REPLYING";
-      let idx = 0;
-      const step = Math.max(1, Math.ceil(text.length / 45));
+      function draw() {
+        const w = canvas.width;
+        const h = canvas.height;
+        const rgb = crisis
+          ? "203, 213, 225"
+          : (getComputedStyle(document.body).getPropertyValue("--accent-rgb").trim() || "225, 232, 242");
 
-      function tick() {
-        idx = Math.min(text.length, idx + step);
-        bodyText.textContent = text.slice(0, idx);
-        logEl.scrollTop = logEl.scrollHeight;
-        if (idx < text.length) {
-          typingTimer = setTimeout(tick, 16);
+        ctx.clearRect(0, 0, w, h);
+        const alpha = crisis ? 0.06 : 0.08 + level * 0.18;
+        const grad = ctx.createRadialGradient(w * 0.5, h * 0.42, 0, w * 0.5, h * 0.42, Math.max(w, h) * 0.55);
+        grad.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      window.addEventListener("resize", resize);
+      resize();
+
+      return {
+        setState(next) { state = next; draw(); },
+        setLevel(val) { level = Math.max(0, Math.min(1, Number(val) || 0)); draw(); },
+        setMode(next) { mode = next; draw(); },
+        setCrisis(active) { crisis = Boolean(active); draw(); },
+        triggerTransition(onMid) { if (onMid) onMid(); draw(); }
+      };
+    })();
+
+    /* =====================================================================
+       SECTION 6: APPLICATION CONTROLLER & WEBSOCKET WIRING
+       ===================================================================== */
+    (() => {
+      const MODES = ["normal", "sarcastic", "mysterious", "philosophical", "serious", "secret"];
+      const body = document.body;
+      const statModel = document.getElementById("stat-model");
+      const statMic = document.getElementById("stat-mic");
+      const statThreshold = document.getElementById("stat-threshold");
+      const statRule = document.getElementById("stat-rule");
+      const errorToast = document.getElementById("error-toast");
+      const crisisPanel = document.getElementById("crisis-panel");
+      const partialWhisper = document.getElementById("partial-whisper");
+      const subtitleStack = document.getElementById("subtitle-stack");
+      const micBtn = document.getElementById("mic-btn");
+      const micIconUse = document.getElementById("mic-icon-use");
+      const commandForm = document.getElementById("command-form");
+      const commandInput = document.getElementById("command-input");
+      const modeBtn = document.getElementById("mode-btn");
+      const modeIconUse = document.getElementById("mode-icon-use");
+      const resetBtn = document.getElementById("reset-btn");
+
+      let ws = null;
+      let agentState = "idle";
+      let currentMode = "normal";
+      let lastYouNode = null;
+      let lastWhiteNode = null;
+
+      function applyMode(mode) {
+        if (!MODES.includes(mode)) return;
+        currentMode = mode;
+        body.setAttribute("data-mode", mode);
+        modeIconUse.setAttribute("href", `#mode-${mode}`);
+        modeBtn.setAttribute("aria-label", `Personality mode: ${mode}`);
+        Stage.setMode(mode);
+      }
+
+      function applyState(state) {
+        agentState = state;
+        const active = state === "listening" || state === "hearing";
+        micIconUse.setAttribute("href", active ? "#ico-stop" : "#ico-mic");
+        micBtn.classList.toggle("is-active", active);
+        micBtn.setAttribute("aria-label", active ? "Stop listening" : "Start listening");
+        statMic.textContent = active ? state : (state === "processing" ? "busy" : "off");
+        statMic.classList.toggle("is-live", active);
+        if (state === "idle" || state === "listening") {
+          partialWhisper.textContent = "";
+          partialWhisper.hidden = true;
+        }
+        if (state === "idle") Stage.setLevel(0);
+        Stage.setState(state);
+      }
+
+      function showSubtitles(speaker, text) {
+        subtitleStack.replaceChildren();
+        if (speaker === "YOU") {
+          lastYouNode = document.createElement("div");
+          lastYouNode.className = "subtitle-you";
+          lastYouNode.textContent = text;
+          lastWhiteNode = null;
         } else {
-          typingTimer = null;
-          stateTag.textContent = agentState.toUpperCase();
+          lastWhiteNode = document.createElement("div");
+          lastWhiteNode.className = "subtitle-white";
+          lastWhiteNode.textContent = text;
+        }
+        if (lastYouNode) subtitleStack.appendChild(lastYouNode);
+        if (lastWhiteNode) subtitleStack.appendChild(lastWhiteNode);
+      }
+
+      function send(payload) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(payload));
+        } else {
+          errorToast.textContent = "Disconnected from server.";
+          errorToast.hidden = false;
         }
       }
-      tick();
-    }
 
-    function connect() {
-      const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      ws = new WebSocket(`${proto}//${location.host}/ws`);
+      function connect() {
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        ws = new WebSocket(`${proto}//${location.host}/ws`);
 
-      ws.addEventListener("message", (event) => {
-        const msg = JSON.parse(event.data);
-        if (msg.type === "status") {
-          updateState(msg.state);
-        } else if (msg.type === "partial") {
-          partialLine.textContent = `Hearing: ${msg.text}`;
-          partialLine.hidden = false;
-        } else if (msg.type === "level") {
-          micLevel = Number(msg.value) || 0;
-        } else if (msg.type === "heard") {
-          partialLine.textContent = "";
-          partialLine.hidden = true;
-          addMessage("YOU", msg.text, "line-you", false);
-        } else if (msg.type === "reply") {
-          const isCrisis = msg.rule === "crisis";
-          body.classList.toggle("crisis-plain", isCrisis);
-          lastRuleEl.textContent = msg.rule;
-          if (!isCrisis && msg.mode) applyMode(msg.mode);
-          addMessage("MR. WHITE", msg.text, isCrisis ? "line-white crisis" : "line-white", !isCrisis);
-        } else if (msg.type === "session") {
-          if (!body.classList.contains("crisis-plain") && msg.mode) applyMode(msg.mode);
-        } else if (msg.type === "error") {
-          showError(msg.message);
-        }
-      });
+        ws.addEventListener("message", (event) => {
+          const msg = JSON.parse(event.data);
+          if (msg.type === "status") {
+            applyState(msg.state);
+          } else if (msg.type === "level") {
+            Stage.setLevel(msg.value);
+          } else if (msg.type === "partial") {
+            partialWhisper.textContent = msg.text;
+            partialWhisper.hidden = false;
+          } else if (msg.type === "heard") {
+            crisisPanel.hidden = true;
+            Stage.setCrisis(false);
+            partialWhisper.textContent = "";
+            partialWhisper.hidden = true;
+            showSubtitles("YOU", msg.text);
+          } else if (msg.type === "reply") {
+            const isCrisis = msg.rule === "crisis";
+            statRule.textContent = msg.rule;
+            Stage.setCrisis(isCrisis);
+            if (isCrisis) {
+              subtitleStack.replaceChildren();
+              crisisPanel.textContent = msg.text;
+              crisisPanel.hidden = false;
+            } else {
+              crisisPanel.hidden = true;
+              if (msg.mode) applyMode(msg.mode);
+              showSubtitles("MR. WHITE", msg.text);
+            }
+          } else if (msg.type === "session") {
+            if (crisisPanel.hidden && msg.mode) applyMode(msg.mode);
+          } else if (msg.type === "system") {
+            statModel.textContent = msg.model_loaded ? "loaded" : "standby";
+            statThreshold.textContent = msg.threshold != null ? String(Math.round(msg.threshold)) : "\u2014";
+          } else if (msg.type === "error") {
+            errorToast.textContent = msg.message;
+            errorToast.hidden = false;
+          }
+        });
 
-      ws.addEventListener("close", () => {
-        updateState("idle");
-        setTimeout(connect, 1500);
-      });
-    }
-
-    function send(payload) {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify(payload));
-      } else {
-        showError("Disconnected from server.");
+        ws.addEventListener("close", () => {
+          applyState("idle");
+          setTimeout(connect, 1500);
+        });
       }
-    }
 
-    micBtn.addEventListener("click", () => {
-      clearError();
-      const active = agentState === "listening" || agentState === "hearing";
-      send({ type: active ? "stop" : "start" });
-    });
-
-    chatForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const text = chatInput.value.trim();
-      if (!text) return;
-      clearError();
-      send({ type: "text", text });
-      chatInput.value = "";
-    });
-
-    modeButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        body.classList.remove("crisis-plain");
-        send({ type: "set_mode", mode: btn.dataset.mode });
+      micBtn.addEventListener("click", () => {
+        errorToast.hidden = true;
+        const active = agentState === "listening" || agentState === "hearing";
+        send({ type: active ? "stop" : "start" });
       });
-    });
 
-    resetBtn.addEventListener("click", () => {
-      clearError();
-      if (typingTimer) clearTimeout(typingTimer);
-      body.classList.remove("crisis-plain");
-      logEl.replaceChildren();
-      lastRuleEl.textContent = "none";
-      send({ type: "reset_memory" });
-    });
+      commandForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = commandInput.value.trim();
+        if (!text) return;
+        errorToast.hidden = true;
+        send({ type: "text", text });
+        commandInput.value = "";
+      });
 
-    // Draw the audio-reactive orb using requestAnimationFrame.
-    function drawOrb(ms) {
-      const t = ms * 0.001;
-      smoothLevel += (micLevel - smoothLevel) * 0.25;
-      const w = canvas.width;
-      const h = canvas.height;
-      const cx = w / 2;
-      const cy = h / 2;
-      const base = w * 0.28;
-      const rgb = accentRgb();
-      const minimal = reducedMotion.matches || currentMode === "serious";
+      modeBtn.addEventListener("click", () => {
+        const next = MODES[(MODES.indexOf(currentMode) + 1) % MODES.length];
+        send({ type: "set_mode", mode: next });
+      });
 
-      ctx.clearRect(0, 0, w, h);
+      resetBtn.addEventListener("click", () => {
+        errorToast.hidden = true;
+        crisisPanel.hidden = true;
+        Stage.setCrisis(false);
+        subtitleStack.replaceChildren();
+        lastYouNode = null;
+        lastWhiteNode = null;
+        statRule.textContent = "none";
+        send({ type: "reset_memory" });
+      });
 
-      const glow = ctx.createRadialGradient(cx, cy, base * 0.3, cx, cy, base * (1.5 + smoothLevel * 0.45));
-      glow.addColorStop(0, `rgba(${rgb}, ${0.15 + smoothLevel * 0.25})`);
-      glow.addColorStop(1, `rgba(${rgb}, 0)`);
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(cx, cy, base * 1.95, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.beginPath();
-      for (let i = 0; i <= 80; i += 1) {
-        const a = (i / 80) * Math.PI * 2;
-        const breathe = minimal ? 0 : Math.sin(t * 1.5) * 3;
-        const wave = minimal ? 0 : Math.sin(a * 6 + t * 5) * (18 * smoothLevel + (agentState === "processing" ? 4 : 0));
-        const r = base + breathe + smoothLevel * 22 + wave;
-        const x = cx + Math.cos(a) * r;
-        const y = cy + Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = `rgba(${rgb}, ${0.65 + smoothLevel * 0.35})`;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-
-      requestAnimationFrame(drawOrb);
-    }
-
-    connect();
-    requestAnimationFrame(drawOrb);
+      connect();
+    })();
   </script>
 </body>
 </html>
