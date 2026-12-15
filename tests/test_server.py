@@ -245,22 +245,6 @@ def test_stream_listen_resamples_and_emits_hearing_without_clipping(monkeypatch)
     assert calls["listening"] == 1
 
 
-def test_audio_conditioner_removes_dc_and_lifts_quiet_mic():
-    import audioop
-    from mr_white.speech import _AudioConditioner
-
-    cond = _AudioConditioner(width=2)
-    # Quiet 400-amplitude speech riding on a +600 DC offset
-    raw = array("h", (int(600 + 400 * math.sin(i * 0.2)) for i in range(800))).tobytes()
-    out = raw
-    for _ in range(25):
-        out = cond.process(raw)
-
-    assert abs(audioop.avg(out, 2)) < 120
-    assert audioop.max(out, 2) > 900
-    assert audioop.max(out, 2) <= 24000
-
-
 def test_websocket_streaming_bridge_loop_and_stop():
     class StreamingFakeSpeech(FakeSpeech):
         def stream_listen(self, source, stop_event, on_chunk=None, on_hearing=None, on_listening=None):

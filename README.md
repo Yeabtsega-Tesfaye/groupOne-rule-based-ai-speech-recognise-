@@ -14,7 +14,7 @@ Then open `http://127.0.0.1:8000` in your browser. (The server binds to `127.0.0
 
 ## Setup & Tests
 
-1. Activate the virtual environment and verify an offline English Vosk model is present in `models/` (the web app automatically prefers `models/vosk-model-en-us-0.22-lgraph/` and falls back to `models/vosk-model-small-en-us-0.15/`):
+1. Activate the virtual environment and verify the offline English Vosk model (`models/vosk-model-small-en-us-0.15/`) is present (you can override the model folder via `MR_WHITE_MODEL` if desired):
    ```bash
    source .venv/bin/activate
    python3 -m pip install -r requirements.txt -r requirements-web.txt

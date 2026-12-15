@@ -21,11 +21,11 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
 def default_model_dir():
-    """Pick the strongest available offline English Vosk model in models/."""
-    for name in ("vosk-model-en-us-0.22", "vosk-model-en-us-0.22-lgraph", "vosk-model-small-en-us-0.15"):
-        candidate = PROJECT_DIR / "models" / name
-        if (candidate / "am").exists():
-            return candidate
+    """Return the fast real-time English model by default, or MR_WHITE_MODEL if set."""
+    override = os.environ.get("MR_WHITE_MODEL", "").strip()
+    if override:
+        candidate = Path(override)
+        return candidate if candidate.is_absolute() else (PROJECT_DIR / "models" / override)
     return PROJECT_DIR / "models" / "vosk-model-small-en-us-0.15"
 
 
@@ -203,57 +203,16 @@ def transcribe(audio):
     raise ValueError(f"Unknown SPEECH_BACKEND: {SPEECH_BACKEND!r}")
 
 
-class _AudioConditioner:
-    """Remove DC offset and gently boost quiet microphones without pumping silence."""
-
-    def __init__(self, width=2):
-        self.width = width
-        self.dc_mean = 0.0
-        self.speech_peak = 0.0
-        self.gain = 1.0
-
-    def process(self, chunk):
-        if not chunk:
-            return chunk
-
-        # Smoothly track and subtract any steady DC bias from laptop sound hardware.
-        avg = audioop.avg(chunk, self.width)
-        self.dc_mean = 0.85 * self.dc_mean + 0.15 * avg
-        clean = audioop.bias(chunk, self.width, -int(round(self.dc_mean)))
-
-        peak = audioop.max(clean, self.width)
-        rms = audioop.rms(clean, self.width)
-
-        # Only update gain target during active speech (above room noise), never during pauses.
-        if rms > 120:
-            self.speech_peak = float(peak) if self.speech_peak == 0 else (0.9 * self.speech_peak + 0.1 * peak)
-
-        if 0 < self.speech_peak < 9000:
-            target_gain = min(3.5, 9000.0 / self.speech_peak)
-        else:
-            target_gain = 1.0
-
-        self.gain = 0.95 * self.gain + 0.05 * target_gain
-        if peak > 0:
-            safe_gain = min(self.gain, 24000.0 / peak)
-        else:
-            safe_gain = 1.0
-
-        if safe_gain > 1.05:
-            return audioop.mul(clean, self.width, safe_gain)
-        return clean
-
-
 def stream_listen(source, stop_event, on_chunk=None, on_hearing=None, on_listening=None):
     """Stream raw mic chunks directly into Vosk so opening syllables are never clipped."""
     if vosk_model is None:
         raise RuntimeError("Vosk model not loaded. Call load_vosk_model() first.")
 
     vosk_rec = KaldiRecognizer(vosk_model, SAMPLE_RATE)
-    conditioner = _AudioConditioner(width=source.SAMPLE_WIDTH)
     ratecv_state = None
     pending = bytearray()
     last_partial = ""
+    partial_tick = 0
 
     while not stop_event.is_set():
         try:
@@ -265,7 +224,6 @@ def stream_listen(source, stop_event, on_chunk=None, on_hearing=None, on_listeni
         if not chunk:
             break
 
-        chunk = conditioner.process(chunk)
         if on_chunk is not None:
             on_chunk(chunk)
 
@@ -284,15 +242,18 @@ def stream_listen(source, stop_event, on_chunk=None, on_hearing=None, on_listeni
         if vosk_rec.AcceptWaveform(frame):
             text = json.loads(vosk_rec.Result()).get("text", "").strip()
             last_partial = ""
+            partial_tick = 0
             if text:
                 yield ("ok", text)
             elif on_listening is not None:
                 on_listening()
         else:
-            partial = json.loads(vosk_rec.PartialResult()).get("partial", "").strip()
-            if partial and partial != last_partial:
-                last_partial = partial
-                if on_hearing is not None:
+            # Query partial text every ~200 ms to give UI feedback with minimal CPU overhead.
+            partial_tick += 1
+            if on_hearing is not None and partial_tick % 4 == 1:
+                partial = json.loads(vosk_rec.PartialResult()).get("partial", "").strip()
+                if partial and partial != last_partial:
+                    last_partial = partial
                     on_hearing(partial)
 
 
