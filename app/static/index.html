@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mr. White — Rule-Based Voice Agent</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body data-mode="normal" data-state="idle">
+  <div class="ambient-backdrop" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand-block">
+        <div class="brand-title-row">
+          <h1 class="brand-title">MR. WHITE</h1>
+          <span class="mode-pill" id="mode-pill">MODE: NORMAL</span>
+        </div>
+        <p class="brand-subtitle">Symbolic Rule-Based Voice Agent &middot; Offline Vosk STT</p>
+      </div>
+
+      <div class="status-cluster">
+        <dl class="status-strip" aria-label="System telemetry">
+          <div class="status-item">
+            <dt>Model</dt>
+            <dd id="status-model" class="status-value">
+              <span class="dot" aria-hidden="true"></span>
+              <span>Standby</span>
+            </dd>
+          </div>
+          <div class="status-item">
+            <dt>Mic</dt>
+            <dd id="status-mic" class="status-value">
+              <span class="dot" aria-hidden="true"></span>
+              <span>Offline</span>
+            </dd>
+          </div>
+          <div class="status-item">
+            <dt>Threshold</dt>
+            <dd id="status-threshold" class="status-value">&mdash;</dd>
+          </div>
+        </dl>
+
+        <button
+          type="button"
+          id="toggle-hood-btn"
+          class="btn btn-ghost"
+          aria-expanded="true"
+          aria-controls="hood-panel"
+        >
+          Under the hood
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage-column" aria-label="Conversation stage">
+        <div class="orb-stage">
+          <div class="orb-frame">
+            <canvas id="orb-canvas" width="240" height="240" aria-hidden="true"></canvas>
+            <div class="orb-core-label">
+              <span id="agent-state-label" class="state-label">IDLE</span>
+              <span id="mic-level-label" class="level-readout">0%</span>
+            </div>
+          </div>
+          <p class="stage-whisper" id="stage-whisper">
+            Microphone dark. Press Start listening or type below.
+          </p>
+        </div>
+
+        <div id="error-banner" class="error-banner" role="alert" hidden>
+          <span id="error-text"></span>
+          <button type="button" id="error-dismiss-btn" class="btn-dismiss" aria-label="Dismiss error">
+            &times;
+          </button>
+        </div>
+
+        <div class="transcript-panel" id="transcript" role="log" aria-live="polite" aria-label="Transcript">
+          <div class="transcript-empty" id="transcript-empty">
+            <p class="empty-quote">
+              &ldquo;Greetings, human. I am Mr. White. Your microphone is my window to the world.
+              Let&rsquo;s see what kind of trouble we can get into.&rdquo;
+            </p>
+            <p class="empty-hint">
+              No LLM, no cloud &mdash; every word flows through hand-written rules.
+            </p>
+          </div>
+        </div>
+
+        <div class="control-dock">
+          <div class="primary-controls">
+            <button type="button" id="listen-btn" class="btn btn-primary">
+              Start listening
+            </button>
+
+            <form id="text-form" class="text-form" autocomplete="off">
+              <label for="text-input" class="sr-only">Type a message to Mr. White</label>
+              <input
+                type="text"
+                id="text-input"
+                name="text"
+                placeholder="Or type directly to Mr. White&hellip;"
+                maxlength="500"
+              >
+              <button type="submit" id="send-btn" class="btn btn-secondary">Send</button>
+            </form>
+          </div>
+
+          <div class="secondary-controls">
+            <div class="mode-chips" role="group" aria-label="Personality mode">
+              <button type="button" class="chip is-active" data-mode-btn="normal" aria-pressed="true">Normal</button>
+              <button type="button" class="chip" data-mode-btn="sarcastic" aria-pressed="false">Sarcastic</button>
+              <button type="button" class="chip" data-mode-btn="mysterious" aria-pressed="false">Mysterious</button>
+              <button type="button" class="chip" data-mode-btn="philosophical" aria-pressed="false">Philosophical</button>
+              <button type="button" class="chip" data-mode-btn="serious" aria-pressed="false">Serious</button>
+              <span class="chip chip-secret" id="secret-chip" hidden aria-label="Secret mode active">Secret</span>
+            </div>
+
+            <button type="button" id="reset-btn" class="btn btn-danger-ghost">
+              Reset memory
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <aside id="hood-panel" class="hood-panel" aria-label="Under the hood internals">
+        <div class="hood-header">
+          <h2>Under the Hood</h2>
+          <span class="hood-tag">Model-Based Reflex Cycle</span>
+        </div>
+
+        <section class="hood-card" aria-label="Live pipeline">
+          <div class="card-title-row">
+            <h3>Agent Pipeline</h3>
+            <span id="pipeline-source" class="meta-badge">IDLE</span>
+          </div>
+          <ol class="pipeline-list" id="pipeline-list">
+            <li class="pipeline-node" data-stage="microphone">
+              <span class="node-step">01</span>
+              <span class="node-name">Microphone</span>
+            </li>
+            <li class="pipeline-node" data-stage="vosk">
+              <span class="node-step">02</span>
+              <span class="node-name">Vosk</span>
+            </li>
+            <li class="pipeline-node" data-stage="normalise">
+              <span class="node-step">03</span>
+              <span class="node-name">Normalise</span>
+            </li>
+            <li class="pipeline-node" data-stage="rules">
+              <span class="node-step">04</span>
+              <span class="node-name">Rules</span>
+            </li>
+            <li class="pipeline-node" data-stage="personality">
+              <span class="node-step">05</span>
+              <span class="node-name">Personality</span>
+            </li>
+            <li class="pipeline-node" data-stage="output">
+              <span class="node-step">06</span>
+              <span class="node-name">Output</span>
+            </li>
+          </ol>
+        </section>
+
+        <section class="hood-card" aria-label="Last matched rule">
+          <div class="card-title-row">
+            <h3>Matched Rule</h3>
+            <span class="meta-note">First match wins</span>
+          </div>
+          <div class="matched-rule-box">
+            <code id="last-rule-value" class="rule-badge">none</code>
+          </div>
+        </section>
+
+        <section class="hood-card" aria-label="Session memory">
+          <h3>Working Memory</h3>
+          <dl class="memory-grid">
+            <div class="memory-cell">
+              <dt>Name</dt>
+              <dd id="mem-name">&mdash;</dd>
+            </div>
+            <div class="memory-cell">
+              <dt>Mode</dt>
+              <dd id="mem-mode">normal</dd>
+            </div>
+            <div class="memory-cell">
+              <dt>Turns</dt>
+              <dd id="mem-turns">0</dd>
+            </div>
+            <div class="memory-cell">
+              <dt>Jokes</dt>
+              <dd id="mem-jokes">0</dd>
+            </div>
+            <div class="memory-cell">
+              <dt>Facts</dt>
+              <dd id="mem-facts">0</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="hood-card hood-history-card" aria-label="Recent session history">
+          <div class="card-title-row">
+            <h3>History Buffer</h3>
+            <span class="meta-note">Latest 10 lines</span>
+          </div>
+          <ol id="history-list" class="history-list">
+            <li class="history-empty">No entries recorded yet.</li>
+          </ol>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
