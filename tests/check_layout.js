@@ -4,18 +4,34 @@
 // Or test with long/crisis text injected locally without altering backend state:
 //   verifyMrWhiteLayoutWithSamples()
 
+function rectsIntersect(a, b) {
+  return !(
+    a.right <= b.left + 0.5 ||
+    b.right <= a.left + 0.5 ||
+    a.bottom <= b.top + 0.5 ||
+    b.bottom <= a.top + 0.5
+  );
+}
+
 function verifyMrWhiteLayout(label = `${window.innerWidth}x${window.innerHeight}`) {
   const vh = window.innerHeight;
   const vw = window.innerWidth;
   const topBar = document.getElementById("top-bar");
+  const band = document.getElementById("visualizer-band");
+  const mainArea = document.querySelector(".main-area");
   const subtitleStage = document.getElementById("subtitle-stage");
   const dockRow = document.getElementById("dock-row");
+  const dock = document.getElementById("dock");
   const crisisPanel = document.getElementById("crisis-panel");
 
   const docScrollHeight = document.documentElement.scrollHeight;
+  const docScrollWidth = document.documentElement.scrollWidth;
   const topRect = topBar.getBoundingClientRect();
+  const bandRect = band.getBoundingClientRect();
+  const mainRect = mainArea.getBoundingClientRect();
   const subRect = subtitleStage.getBoundingClientRect();
-  const dockRect = dockRow.getBoundingClientRect();
+  const dockRowRect = dockRow.getBoundingClientRect();
+  const dockRect = dock.getBoundingClientRect();
 
   const controls = Array.from(
     document.querySelectorAll("#top-bar button, #dock button, #dock input")
@@ -28,24 +44,42 @@ function verifyMrWhiteLayout(label = `${window.innerWidth}x${window.innerHeight}
     .map((el) => ({ id: el.id || el.dataset.mode || el.tagName, r: el.getBoundingClientRect() }))
     .filter(({ r }) => r.top < -0.5 || r.left < -0.5 || r.bottom > vh + 0.5 || r.right > vw + 0.5);
 
+  const dockInsideViewport =
+    dockRect.top >= -0.5 &&
+    dockRect.left >= -0.5 &&
+    dockRect.bottom <= vh + 0.5 &&
+    dockRect.right <= vw + 0.5 &&
+    outOfBounds.length === 0;
+
+  const bandIntersectsSubtitles = rectsIntersect(bandRect, subRect) || rectsIntersect(bandRect, mainRect);
   const activeTextContainer = !crisisPanel.hidden ? crisisPanel : subtitleStage;
   const fullTextVisible =
     subtitleStage.scrollHeight <= subtitleStage.clientHeight + 2 &&
     activeTextContainer.scrollHeight <= activeTextContainer.clientHeight + 2;
+  const stageStats = window.BarStage ? window.BarStage.getStats() : null;
 
   const checks = {
     viewport: label,
-    noPageScroll: docScrollHeight <= vh,
+    noPageScroll: docScrollHeight <= vh && docScrollWidth <= vw,
     topBarAtZero: Math.abs(topRect.top) <= 0.5,
-    controlsInsideViewport: outOfBounds.length === 0,
-    subtitlesAboveDock: subRect.bottom <= dockRect.top + 0.5,
+    bandAboveSubtitles: !bandIntersectsSubtitles && bandRect.bottom <= subRect.top + 0.5,
+    bandEmpty: band.textContent.trim() === "",
+    bandHeightValid: bandRect.height >= 71.5 && bandRect.height <= 170.5,
+    subtitlesAboveDock: subRect.bottom <= dockRowRect.top + 0.5,
+    dockInsideViewport,
     fullTextVisible,
+    fps: stageStats ? stageStats.fps : null,
+    bars: stageStats ? stageStats.bars : null,
     details: {
       docScrollHeight,
       innerHeight: vh,
       topBarTop: Math.round(topRect.top),
+      bandBottom: Math.round(bandRect.bottom),
+      bandHeight: Math.round(bandRect.height),
+      subtitleTop: Math.round(subRect.top),
       subtitleBottom: Math.round(subRect.bottom),
       dockTop: Math.round(dockRect.top),
+      dockBottom: Math.round(dockRect.bottom),
       outOfBounds: outOfBounds.map((x) => x.id),
     },
   };
@@ -54,8 +88,11 @@ function verifyMrWhiteLayout(label = `${window.innerWidth}x${window.innerHeight}
   const passed =
     checks.noPageScroll &&
     checks.topBarAtZero &&
-    checks.controlsInsideViewport &&
+    checks.bandAboveSubtitles &&
+    checks.bandEmpty &&
+    checks.bandHeightValid &&
     checks.subtitlesAboveDock &&
+    checks.dockInsideViewport &&
     checks.fullTextVisible;
   if (!passed) {
     console.error("Layout check FAILED:", checks);
@@ -103,4 +140,20 @@ function verifyMrWhiteLayoutWithSamples() {
 
   const multilineResult = verifyMrWhiteLayout(`multiline@${window.innerWidth}x${window.innerHeight}`);
   return { crisisResult, multilineResult };
+}
+
+async function verifyMrWhitePerformance(durationMs = 1000) {
+  if (!window.BarStage) throw new Error("BarStage not found");
+  window.BarStage.setCrisis(false);
+  window.BarStage.setState("hearing");
+  window.BarStage.setLevel(0.68);
+  const start = performance.now();
+  const f0 = window.BarStage.getStats().frames;
+  await new Promise((resolve) => setTimeout(resolve, durationMs));
+  const elapsed = performance.now() - start;
+  const stats = window.BarStage.getStats();
+  const deltaFrames = stats.frames - f0;
+  const measuredFps = Math.round((deltaFrames * 1000) / Math.max(1, elapsed));
+  console.log("BarStage FPS check:", { measuredFps, emaFps: stats.fps, deltaFrames, elapsedMs: Math.round(elapsed), bars: stats.bars });
+  return { measuredFps, emaFps: stats.fps, deltaFrames, bars: stats.bars };
 }
