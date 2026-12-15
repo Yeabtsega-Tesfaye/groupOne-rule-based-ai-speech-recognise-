@@ -380,10 +380,27 @@
       color: var(--accent);
     }
 
+    .icon-btn.mic-btn::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(var(--accent-rgb), 0.55);
+      opacity: 0;
+      transform: scale(calc(0.95 + var(--mic-level, 0) * 0.38));
+      pointer-events: none;
+      transition: opacity var(--dur-fast) var(--ease-soft);
+    }
+
     .icon-btn.mic-btn.is-active {
       background: rgba(var(--danger-rgb), 0.2);
       border-color: rgba(var(--danger-rgb), 0.65);
       color: #fecaca;
+    }
+
+    .icon-btn.mic-btn.is-active::after {
+      opacity: calc(0.28 + var(--mic-level, 0) * 0.72);
+      border-color: rgba(var(--danger-rgb), 0.72);
     }
 
     .command-form {
@@ -581,48 +598,330 @@
 
   <script>
     /* =====================================================================
-       SECTION 5: PLACEHOLDER HERO STAGE (REPLACED IN PASS 2 WITH "THE WINDOW")
+       SECTION 5: HERO STAGE ("THE WINDOW")
+       Film-noir venetian blinds over a hard mode-tinted light source with
+       volumetric shafts, drifting dust motes, and smooth attack/decay levels.
+       Exposes setState(), setLevel(), setMode(), setCrisis(), triggerTransition().
        ===================================================================== */
     const Stage = (() => {
       const canvas = document.getElementById("hero-canvas");
-      const ctx = canvas.getContext("2d");
+      const ctx = canvas.getContext("2d", { alpha: true });
+      const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      const MODE_RGB = {
+        normal: [225, 232, 242],
+        sarcastic: [184, 255, 60],
+        mysterious: [194, 163, 255],
+        philosophical: [244, 183, 91],
+        serious: [122, 179, 230],
+        secret: [77, 245, 133]
+      };
+      const CRISIS_RGB = [203, 213, 225];
+      const SLAT_COUNT = 24;
+      const MOTE_COUNT = 28;
+
       let state = "idle";
-      let level = 0;
       let mode = "normal";
       let crisis = false;
+      let rawLevel = 0;
+      let smoothLevel = 0;
+      let replyPulse = 0;
+      let curRgb = [225, 232, 242];
+      let targetRgb = [225, 232, 242];
+
+      let rafId = null;
+      let lastMs = 0;
+      let fpsEstimate = 60;
+      let onLevelSmooth = null;
+
+      // Mode transition state (~400ms close-and-reopen curtain sweep)
+      let transActive = false;
+      let transStart = 0;
+      let transMidFired = false;
+      let transCallback = null;
+      const TRANS_DUR = 400;
+
+      // Pre-allocated slat openness and dust mote pool (zero hot-loop allocations)
+      const slatOpen = new Float32Array(SLAT_COUNT);
+      const motes = Array.from({ length: MOTE_COUNT }, (_, idx) => ({
+        x: (idx * 0.6180339887) % 1,
+        y: (idx * 0.3819660113) % 1,
+        vx: 0.006 + (idx % 5) * 0.0025,
+        vy: -0.004 + (idx % 7) * 0.0014,
+        r: 0.9 + (idx % 4) * 0.55,
+        phase: idx * 0.9
+      }));
+
+      let vw = 1;
+      let vh = 1;
+      let dpr = 1;
+      let beamGrad = null;
+      let cachedGradKey = "";
 
       function resize() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
-        canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
-        draw();
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        vw = Math.max(1, window.innerWidth);
+        vh = Math.max(1, window.innerHeight);
+        canvas.width = Math.floor(vw * dpr);
+        canvas.height = Math.floor(vh * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        cachedGradKey = "";
+        if (reducedQuery.matches || document.hidden) {
+          drawFrame(performance.now(), 0.016);
+        }
       }
 
-      function draw() {
-        const w = canvas.width;
-        const h = canvas.height;
-        const rgb = crisis
-          ? "203, 213, 225"
-          : (getComputedStyle(document.body).getPropertyValue("--accent-rgb").trim() || "225, 232, 242");
+      function computeSlatTarget(i, tSec, transFactor) {
+        if (crisis) return 0.11;
 
-        ctx.clearRect(0, 0, w, h);
-        const alpha = crisis ? 0.06 : 0.08 + level * 0.18;
-        const grad = ctx.createRadialGradient(w * 0.5, h * 0.42, 0, w * 0.5, h * 0.42, Math.max(w, h) * 0.55);
-        grad.addColorStop(0, `rgba(${rgb}, ${alpha})`);
-        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
+        const norm = i / (SLAT_COUNT - 1);
+        let base = 0.05;
+
+        if (reducedQuery.matches) {
+          base = state === "idle" ? 0.09 : (0.16 + smoothLevel * 0.25);
+          return Math.max(0.03, Math.min(0.9, base * transFactor));
+        }
+
+        if (state === "idle") {
+          base = 0.045 + Math.sin(tSec * 0.95 + i * 0.12) * 0.018;
+        } else if (state === "listening") {
+          base = 0.14 + smoothLevel * 0.42 + Math.sin(tSec * 1.7 + i * 0.16) * 0.03;
+        } else if (state === "hearing") {
+          const wave = Math.sin(tSec * 7.8 - i * 0.48) * (0.09 + smoothLevel * 0.26);
+          base = 0.20 + smoothLevel * 0.62 + wave;
+        } else if (state === "processing") {
+          const sweep = ((tSec * 0.85) % 1.35) - 0.17;
+          const dist = (norm - sweep) / 0.15;
+          const beam = Math.exp(-dist * dist) * 0.72;
+          base = 0.06 + beam;
+        } else if (state === "replying") {
+          const rhythm = Math.sin(tSec * 5.2 - i * 0.24) * 0.06;
+          base = 0.18 + replyPulse * 0.52 + rhythm;
+        }
+
+        return Math.max(0.025, Math.min(0.94, base * transFactor));
       }
+
+      function drawFrame(nowMs, dtSec) {
+        const tSec = nowMs * 0.001;
+
+        // Fast attack, slow decay + compressive curve so normal speech moves the blinds cleanly
+        const compressed = Math.pow(rawLevel, 0.65);
+        const rate = compressed > smoothLevel ? 0.42 : 0.10;
+        smoothLevel += (compressed - smoothLevel) * rate;
+        if (smoothLevel < 0.001) smoothLevel = 0;
+        if (onLevelSmooth) onLevelSmooth(smoothLevel);
+
+        replyPulse = Math.max(0, replyPulse - dtSec * 3.2);
+
+        // Smooth RGB tint transition
+        const dest = crisis ? CRISIS_RGB : targetRgb;
+        curRgb[0] += (dest[0] - curRgb[0]) * 0.12;
+        curRgb[1] += (dest[1] - curRgb[1]) * 0.12;
+        curRgb[2] += (dest[2] - curRgb[2]) * 0.12;
+        const r = Math.round(curRgb[0]);
+        const g = Math.round(curRgb[1]);
+        const b = Math.round(curRgb[2]);
+
+        // Mode-switch 400ms curtain dip
+        let transFactor = 1;
+        if (transActive) {
+          const p = Math.min(1, (nowMs - transStart) / TRANS_DUR);
+          if (p >= 0.5 && !transMidFired) {
+            transMidFired = true;
+            if (transCallback) transCallback();
+          }
+          transFactor = p < 0.5 ? 1 - p * 2 : (p - 0.5) * 2;
+          transFactor = 0.08 + 0.92 * transFactor;
+          if (p >= 1) {
+            transActive = false;
+            transCallback = null;
+          }
+        }
+
+        ctx.clearRect(0, 0, vw, vh);
+
+        // Window aperture geometry (wide noir frame centered slightly above the subtitle zone)
+        const winW = Math.min(vw * 0.86, Math.max(320, vh * 1.18));
+        const winH = vh * 0.68;
+        const winX = (vw - winW) * 0.5;
+        const winY = vh * 0.08;
+        const slatH = winH / SLAT_COUNT;
+        const rayDrop = vh * 0.36;
+        const rayShift = winW * 0.12;
+        const gradKey = `${r},${g},${b},${Math.round(winW)},${Math.round(vh)}`;
+        if (gradKey !== cachedGradKey) {
+          cachedGradKey = gradKey;
+          beamGrad = ctx.createLinearGradient(0, 0, rayShift, rayDrop);
+          beamGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 1)`);
+          beamGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        }
+
+        // Hard backlight source glowing behind the blinds
+        const backAlpha = crisis ? 0.16 : (0.22 + smoothLevel * 0.34) * transFactor;
+        const glow = ctx.createRadialGradient(
+          vw * 0.48, winY + winH * 0.42, winW * 0.05,
+          vw * 0.5, winY + winH * 0.48, Math.max(winW, winH) * 0.72
+        );
+        glow.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.65, backAlpha * 1.15)})`);
+        glow.addColorStop(0.28, `rgba(${r}, ${g}, ${b}, ${backAlpha})`);
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, vw, vh);
+
+        // Update slats & draw volumetric beams through open gaps
+        let avgOpen = 0;
+        for (let i = 0; i < SLAT_COUNT; i += 1) {
+          const target = computeSlatTarget(i, tSec, transFactor);
+          const follow = reducedQuery.matches ? 1 : 0.22;
+          slatOpen[i] += (target - slatOpen[i]) * follow;
+          const open = slatOpen[i];
+          avgOpen += open;
+
+          const y = winY + i * slatH;
+          const gapH = slatH * open;
+
+          if (gapH > 1.2) {
+            // Crisp backlit window slit
+            const slitAlpha = Math.min(0.88, (0.22 + open * 0.65) * (crisis ? 0.45 : 1));
+            ctx.fillStyle = `rgba(${Math.min(255, r + 28)}, ${Math.min(255, g + 28)}, ${Math.min(255, b + 28)}, ${slitAlpha})`;
+            ctx.fillRect(winX, y, winW, gapH);
+
+            // Soft diagonal volumetric shaft projecting into the room (reuses cached beamGrad)
+            if (!crisis && open > 0.07) {
+              ctx.save();
+              ctx.translate(winX, y + gapH);
+              ctx.globalAlpha = Math.min(0.11, open * 0.11);
+              ctx.fillStyle = beamGrad;
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.lineTo(winW, 0);
+              ctx.lineTo(winW + rayShift, rayDrop);
+              ctx.lineTo(rayShift, rayDrop);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          // Opaque dark blind slat casting noir shadow
+          const darkH = Math.max(1.5, slatH - gapH);
+          ctx.fillStyle = "rgba(6, 7, 10, 0.94)";
+          ctx.fillRect(winX - 8, y + gapH, winW + 16, darkH);
+
+          // Subtle top specular highlight edge on each slat
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.06 + open * 0.09})`;
+          ctx.fillRect(winX - 4, y + gapH, winW + 8, 1);
+        }
+
+        // Subtle central vertical window mullion shadow
+        ctx.fillStyle = "rgba(5, 6, 9, 0.55)";
+        ctx.fillRect(vw * 0.5 - 3, winY, 6, winH);
+
+        // Soft outer frame mask blending the blinds into obsidian walls
+        const maskLeft = ctx.createLinearGradient(winX - 24, 0, winX + 48, 0);
+        maskLeft.addColorStop(0, "rgba(8, 9, 12, 0.95)");
+        maskLeft.addColorStop(1, "rgba(8, 9, 12, 0)");
+        ctx.fillStyle = maskLeft;
+        ctx.fillRect(0, 0, winX + 48, vh);
+
+        const maskRight = ctx.createLinearGradient(winX + winW - 48, 0, winX + winW + 24, 0);
+        maskRight.addColorStop(0, "rgba(8, 9, 12, 0)");
+        maskRight.addColorStop(1, "rgba(8, 9, 12, 0.95)");
+        ctx.fillStyle = maskRight;
+        ctx.fillRect(winX + winW - 48, 0, vw - (winX + winW - 48), vh);
+
+        // Drifting dust motes illuminated inside the beams
+        avgOpen /= SLAT_COUNT;
+        if (!crisis && !reducedQuery.matches && avgOpen > 0.04) {
+          for (let i = 0; i < MOTE_COUNT; i += 1) {
+            const m = motes[i];
+            m.x = (m.x + m.vx * dtSec) % 1;
+            m.y = (m.y + m.vy * dtSec + 1) % 1;
+            const mx = winX + m.x * (winW + rayShift * 0.6);
+            const my = winY + m.y * (winH + rayDrop * 0.45);
+
+            const slatIdx = Math.floor((my - winY) / slatH);
+            const localOpen = slatIdx >= 0 && slatIdx < SLAT_COUNT ? slatOpen[slatIdx] : avgOpen * 0.5;
+            const shimmer = 0.5 + 0.5 * Math.sin(tSec * 2.2 + m.phase);
+            const alpha = Math.min(0.48, localOpen * 0.55 * shimmer);
+            if (alpha > 0.03) {
+              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+              ctx.beginPath();
+              ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+
+      function tick(nowMs) {
+        if (document.hidden) {
+          rafId = null;
+          return;
+        }
+        const dtMs = lastMs ? Math.min(64, nowMs - lastMs) : 16.67;
+        lastMs = nowMs;
+        if (dtMs > 0) {
+          fpsEstimate = fpsEstimate * 0.9 + (1000 / dtMs) * 0.1;
+        }
+        drawFrame(nowMs, dtMs * 0.001);
+        rafId = window.requestAnimationFrame(tick);
+      }
+
+      function startLoop() {
+        if (rafId !== null || document.hidden) return;
+        lastMs = 0;
+        rafId = window.requestAnimationFrame(tick);
+      }
+
+      function stopLoop() {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stopLoop();
+        else startLoop();
+      });
 
       window.addEventListener("resize", resize);
+      if (reducedQuery.addEventListener) {
+        reducedQuery.addEventListener("change", () => drawFrame(performance.now(), 0.016));
+      }
+
       resize();
+      startLoop();
 
       return {
-        setState(next) { state = next; draw(); },
-        setLevel(val) { level = Math.max(0, Math.min(1, Number(val) || 0)); draw(); },
-        setMode(next) { mode = next; draw(); },
-        setCrisis(active) { crisis = Boolean(active); draw(); },
-        triggerTransition(onMid) { if (onMid) onMid(); draw(); }
+        setState(next) { state = next || "idle"; },
+        setLevel(val) { rawLevel = Math.max(0, Math.min(1, Number(val) || 0)); },
+        setMode(next) {
+          mode = next in MODE_RGB ? next : "normal";
+          targetRgb = MODE_RGB[mode];
+        },
+        setCrisis(active) {
+          crisis = Boolean(active);
+          if (crisis) drawFrame(performance.now(), 0.016);
+        },
+        pulseReply(strength = 0.85) {
+          replyPulse = Math.max(replyPulse, strength);
+        },
+        triggerTransition(onMid) {
+          if (reducedQuery.matches) {
+            if (onMid) onMid();
+            drawFrame(performance.now(), 0.016);
+            return;
+          }
+          transActive = true;
+          transStart = performance.now();
+          transMidFired = false;
+          transCallback = onMid || null;
+        },
+        onLevel(cb) { onLevelSmooth = cb; },
+        getStats() { return { fps: Math.round(fpsEstimate), state, mode, crisis }; }
       };
     })();
 
@@ -678,6 +977,10 @@
         if (state === "idle") Stage.setLevel(0);
         Stage.setState(state);
       }
+
+      Stage.onLevel((smoothed) => {
+        micBtn.style.setProperty("--mic-level", smoothed.toFixed(3));
+      });
 
       function showSubtitles(speaker, text) {
         subtitleStack.replaceChildren();
