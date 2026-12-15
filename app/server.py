@@ -298,8 +298,8 @@ class AgentController:
                 self._engine.session["running"] = True
         next_state = "listening" if self.is_listening() else "idle"
         next_stage = "microphone" if next_state == "listening" else "idle"
-        self._broadcast({"type": "status", "state": next_state})
         self._broadcast({"type": "pipeline", "stage": next_stage, "source": "text"})
+        self._broadcast({"type": "status", "state": next_state})
 
     def reset_memory(self) -> None:
         with self._session_lock:
@@ -421,8 +421,8 @@ class AgentController:
             self._hearing_active = False
             self._broadcast({"type": "level", "value": 0.0})
             self._emit_system(mic_connected=False, clear_threshold=True)
-            self._broadcast({"type": "status", "state": "idle"})
             self._broadcast({"type": "pipeline", "stage": "idle", "source": "voice"})
+            self._broadcast({"type": "status", "state": "idle"})
 
 
 class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
