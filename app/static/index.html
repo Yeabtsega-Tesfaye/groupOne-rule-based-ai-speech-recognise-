@@ -7,20 +7,18 @@
   <style>
     /* =====================================================================
        SECTION 1: DESIGN TOKENS & THEME VARIABLES
-       Preserves the existing obsidian + 6-mode accent palette while adding
-       fluid typography, spacing, radii, and motion timing tokens.
        ===================================================================== */
     :root {
       --bg: #08090c;
       --panel: #101319;
-      --dock-bg: rgba(16, 19, 25, 0.72);
+      --dock-bg: rgba(16, 19, 25, 0.76);
       --dock-bg-solid: #101319;
-      --drawer-bg: rgba(12, 15, 20, 0.92);
+      --drawer-bg: rgba(12, 15, 20, 0.94);
       --border: rgba(255, 255, 255, 0.13);
       --border-strong: rgba(255, 255, 255, 0.24);
       --text: #eef2f7;
       --muted: #a3aebf;
-      --dim: #8592a6;
+      --dim: #8895aa;
       --accent: #dce4ef;
       --accent-rgb: 220, 228, 239;
       --ink: #08090c;
@@ -31,17 +29,18 @@
       --font-serif: Georgia, "Iowan Old Style", "Times New Roman", Times, serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-      --text-xs: clamp(0.70rem, 0.66rem + 0.18vw, 0.78rem);
-      --text-sm: clamp(0.82rem, 0.78rem + 0.20vw, 0.90rem);
-      --text-base: clamp(0.95rem, 0.90rem + 0.24vw, 1.05rem);
-      --text-reply: clamp(1.12rem, 0.98rem + 0.75vw, 1.52rem);
+      --text-xs: clamp(0.68rem, 0.64rem + 0.16vw, 0.76rem);
+      --text-sm: clamp(0.80rem, 0.76rem + 0.18vw, 0.88rem);
+      --text-base: clamp(0.92rem, 0.88rem + 0.20vw, 1.02rem);
+      --text-reply: clamp(0.98rem, 0.88rem + 0.55vw, 1.38rem);
+      --text-reply-long: clamp(0.86rem, 0.80rem + 0.26vw, 1.06rem);
+      --text-crisis: clamp(0.82rem, 0.78rem + 0.20vw, 0.96rem);
 
       --space-1: 4px;
       --space-2: 8px;
       --space-3: 12px;
       --space-4: 16px;
       --space-5: 24px;
-      --space-6: 32px;
 
       --radius-sm: 8px;
       --radius-md: 14px;
@@ -51,7 +50,6 @@
       --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
       --dur-fast: 180ms;
       --dur-med: 380ms;
-      --dur-slow: 620ms;
     }
 
     body[data-mode="normal"] {
@@ -97,18 +95,21 @@
     }
 
     /* =====================================================================
-       SECTION 2: FULL-VIEWPORT LAYOUT, TYPOGRAPHY, DOCK & ACCESSIBILITY
+       SECTION 2: STRUCTURAL FULL-VIEWPORT GRID, TOP MODE BAR & SUBTITLES
        ===================================================================== */
     *, *::before, *::after {
       box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
     }
 
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
-      height: 100%;
-      min-height: 100dvh;
+      height: 100dvh;
       overflow: hidden;
       background-color: var(--bg);
       color: var(--text);
@@ -129,33 +130,38 @@
       border: 0;
     }
 
-    /* Full-bleed hero canvas layer behind all UI chrome */
-    .hero-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: block;
-      z-index: 0;
+    .svg-sprite {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
       pointer-events: none;
     }
 
-    .film-grain {
+    /* Background hero layers: fixed inset 0, never participate in layout height */
+    .hero-canvas,
+    .film-grain,
+    .vignette {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100%;
-      z-index: 1;
       pointer-events: none;
+    }
+
+    .hero-canvas {
+      display: block;
+      z-index: 0;
+    }
+
+    .film-grain {
+      z-index: 1;
       opacity: 0.045;
       mix-blend-mode: overlay;
     }
 
     .vignette {
-      position: fixed;
-      inset: 0;
       z-index: 2;
-      pointer-events: none;
       background: radial-gradient(
         ellipse at 50% 42%,
         transparent 38%,
@@ -163,31 +169,35 @@
       );
     }
 
-    /* Foreground viewport layout: top bar, lower-third subtitles, bottom floating dock */
+    /* App shell: top bar / bounded main area / bottom dock */
     .viewport {
-      position: relative;
+      position: fixed;
+      inset: 0;
       z-index: 3;
       width: 100%;
       height: 100dvh;
+      overflow: hidden;
       display: grid;
-      grid-template-rows: auto 1fr auto;
-      padding-top: max(var(--space-4), env(safe-area-inset-top));
-      padding-right: max(var(--space-4), env(safe-area-inset-right));
-      padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
-      padding-left: max(var(--space-4), env(safe-area-inset-left));
+      grid-template-rows: auto minmax(0, 1fr) auto;
     }
 
-    /* Top quiet header */
+    /* Row 1: Top bar pinned to y = 0 */
     .top-bar {
-      display: flex;
+      position: relative;
+      z-index: 6;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
       align-items: center;
-      justify-content: space-between;
-      gap: var(--space-3);
-      min-height: 28px;
+      gap: var(--space-2) var(--space-3);
+      padding-top: max(var(--space-2), env(safe-area-inset-top));
+      padding-right: max(var(--space-4), env(safe-area-inset-right));
+      padding-bottom: var(--space-2);
+      padding-left: max(var(--space-4), env(safe-area-inset-left));
     }
 
     .wordmark {
       margin: 0;
+      justify-self: start;
       font-family: var(--font-mono);
       font-size: var(--text-xs);
       letter-spacing: 0.24em;
@@ -197,12 +207,107 @@
       white-space: nowrap;
     }
 
+    /* Top-bar mode selector (6 glyphs inline on >=720px; single button + menu <720px) */
+    .mode-nav {
+      position: relative;
+      justify-self: center;
+    }
+
+    .mode-mobile-btn {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(var(--accent-rgb), 0.35);
+      background: rgba(var(--accent-rgb), 0.10);
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      letter-spacing: 0.06em;
+      cursor: pointer;
+    }
+
+    .mode-mobile-btn svg {
+      width: 16px;
+      height: 16px;
+      display: block;
+    }
+
+    .mode-bar {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: rgba(16, 19, 25, 0.72);
+    }
+
+    .mode-chip-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-width: 34px;
+      min-height: 32px;
+      padding: 4px 8px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out);
+    }
+
+    .mode-chip-btn svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .mode-chip-name {
+      display: none;
+      letter-spacing: 0.05em;
+      text-transform: lowercase;
+    }
+
+    .mode-chip-btn.is-active {
+      color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.15);
+      border-color: rgba(var(--accent-rgb), 0.42);
+      padding-right: 10px;
+    }
+
+    .mode-chip-btn.is-active .mode-chip-name {
+      display: inline;
+    }
+
+    .mode-chip-btn:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .mode-chip-btn:focus-visible,
+    .mode-mobile-btn:focus-visible,
+    .icon-btn:focus-visible,
+    .command-input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
     .status-strip {
       margin: 0;
+      justify-self: end;
       display: flex;
       flex-wrap: wrap;
       justify-content: flex-end;
-      gap: var(--space-2) var(--space-4);
+      gap: 2px var(--space-3);
       font-family: var(--font-mono);
       font-size: var(--text-xs);
       color: var(--dim);
@@ -211,41 +316,68 @@
     .status-pair {
       display: inline-flex;
       align-items: baseline;
-      gap: 5px;
+      gap: 4px;
+      white-space: nowrap;
     }
 
-    .status-pair dt {
-      color: var(--dim);
-    }
+    .status-pair dt { color: var(--dim); }
+    .status-pair dd { margin: 0; color: var(--muted); }
+    .status-pair dd.is-live { color: var(--accent); }
 
-    .status-pair dd {
-      margin: 0;
-      color: var(--muted);
-    }
-
-    .status-pair dd.is-live {
-      color: var(--accent);
-    }
-
-    /* Lower-third subtitle stage (column capped at ~62ch) */
-    .subtitle-stage {
-      align-self: end;
-      justify-self: center;
-      width: 100%;
-      max-width: min(62ch, 100%);
-      padding-bottom: var(--space-5);
+    /* Row 2: Main area bounded by minmax(0, 1fr); subtitles anchor to its bottom */
+    .main-area {
+      min-height: 0;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
-      gap: var(--space-3);
-      min-height: 0;
+      align-items: center;
+      padding-top: var(--space-2);
+      padding-right: max(var(--space-4), env(safe-area-inset-right));
+      padding-bottom: var(--space-3);
+      padding-left: max(var(--space-4), env(safe-area-inset-left));
       pointer-events: none;
+    }
+
+    .subtitle-stage {
+      width: 100%;
+      max-width: min(62ch, 100%);
+      max-height: min(45dvh, 100%);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      pointer-events: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(var(--accent-rgb), 0.35) transparent;
+    }
+
+    .subtitle-stage.has-overflow {
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
+      mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
+      padding-top: 14px;
+    }
+
+    .subtitle-stage::-webkit-scrollbar,
+    .drawer-body::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .subtitle-stage::-webkit-scrollbar-track,
+    .drawer-body::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .subtitle-stage::-webkit-scrollbar-thumb,
+    .drawer-body::-webkit-scrollbar-thumb {
+      background: rgba(var(--accent-rgb), 0.32);
+      border-radius: 999px;
     }
 
     .subtitle-stack {
       display: flex;
       flex-direction: column;
-      gap: var(--space-4);
+      gap: var(--space-3);
     }
 
     .subtitle-turn {
@@ -255,19 +387,18 @@
       transition: transform 900ms var(--ease-out),
                   opacity 900ms var(--ease-soft),
                   filter 900ms var(--ease-soft);
-      will-change: transform, opacity, filter;
     }
 
     .subtitle-turn.is-drifting {
-      transform: translateY(-14px);
+      transform: translateY(-10px);
       opacity: 0.42;
-      filter: blur(1.4px);
+      filter: blur(1.3px);
     }
 
     .subtitle-turn.is-fading {
-      transform: translateY(-28px);
+      transform: translateY(-20px);
       opacity: 0;
-      filter: blur(3px);
+      filter: blur(2.6px);
     }
 
     .subtitle-you {
@@ -280,21 +411,23 @@
     .subtitle-white {
       font-family: var(--font-serif);
       font-size: var(--text-reply);
-      line-height: 1.48;
+      line-height: 1.44;
       color: var(--text);
       white-space: pre-wrap;
       overflow-wrap: anywhere;
-      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.78);
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.82);
+    }
+
+    .subtitle-white.is-long {
+      font-size: var(--text-reply-long);
+      line-height: 1.40;
     }
 
     .partial-whisper {
       font-size: var(--text-sm);
       font-style: italic;
       color: var(--muted);
-      min-height: 1.3em;
     }
-
-    .partial-whisper[hidden] { display: none; }
 
     .error-toast {
       align-self: center;
@@ -302,36 +435,33 @@
       padding: var(--space-2) var(--space-3);
       border-radius: var(--radius-sm);
       border: 1px solid rgba(var(--danger-rgb), 0.45);
-      background: rgba(65, 16, 16, 0.75);
+      background: rgba(65, 16, 16, 0.78);
       color: #fecaca;
       font-size: var(--text-sm);
-      margin-bottom: var(--space-2);
-      pointer-events: auto;
     }
-
-    .error-toast[hidden] { display: none; }
 
     /* Crisis calm panel: high-contrast neutral, zero effects, zero auto-dismiss */
     .crisis-panel {
-      padding: var(--space-4);
+      padding: var(--space-3) var(--space-4);
       border-radius: var(--radius-sm);
       border: 1px solid #cbd5e1;
       background: #14171d;
       color: #f8fafc;
       font-family: var(--font-sans);
-      font-size: var(--text-base);
-      line-height: 1.6;
+      font-size: var(--text-crisis);
+      line-height: 1.5;
       white-space: pre-wrap;
-      pointer-events: auto;
+      overflow-wrap: anywhere;
     }
 
-    .crisis-panel[hidden] { display: none; }
-
-    /* Floating glass control dock */
+    /* Row 3: Floating glass control dock always visible at the bottom */
     .dock-row {
       display: flex;
       justify-content: center;
-      padding-top: var(--space-2);
+      padding-top: var(--space-1);
+      padding-right: max(var(--space-4), env(safe-area-inset-right));
+      padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+      padding-left: max(var(--space-4), env(safe-area-inset-left));
     }
 
     .dock {
@@ -340,7 +470,7 @@
       align-items: center;
       gap: var(--space-2);
       width: 100%;
-      max-width: 680px;
+      max-width: 640px;
       padding: 6px 8px;
       border-radius: var(--radius-pill);
       border: 1px solid var(--border);
@@ -391,12 +521,6 @@
 
     .icon-btn:active {
       transform: scale(0.96);
-    }
-
-    .icon-btn:focus-visible,
-    .command-input:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
     }
 
     .icon-btn.mic-btn {
@@ -456,11 +580,6 @@
       color: var(--dim);
     }
 
-    .icon-btn.mode-trigger {
-      color: var(--accent);
-      border-color: rgba(var(--accent-rgb), 0.28);
-    }
-
     /* Press-and-hold Reset progress ring */
     .hold-ring {
       position: absolute;
@@ -485,108 +604,6 @@
       opacity: 1;
     }
 
-    /* Radial mode menu centered above the dock */
-    .radial-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 9;
-      background: rgba(4, 5, 8, 0.45);
-    }
-
-    .radial-backdrop[hidden] { display: none; }
-
-    .radial-menu {
-      position: fixed;
-      left: 50%;
-      bottom: calc(82px + env(safe-area-inset-bottom));
-      transform: translateX(-50%) scale(0.94);
-      width: 256px;
-      height: 256px;
-      border-radius: 50%;
-      border: 1px solid var(--border);
-      background: var(--drawer-bg);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
-      z-index: 10;
-      opacity: 0;
-      transition: opacity var(--dur-fast) var(--ease-out),
-                  transform var(--dur-fast) var(--ease-out);
-    }
-
-    @supports (backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px)) {
-      .radial-menu {
-        -webkit-backdrop-filter: blur(18px);
-        backdrop-filter: blur(18px);
-      }
-    }
-
-    .radial-menu.is-open {
-      opacity: 1;
-      transform: translateX(-50%) scale(1);
-    }
-
-    .radial-menu[hidden] { display: none; }
-
-    .radial-center {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
-      width: 120px;
-      text-align: center;
-      pointer-events: none;
-    }
-
-    .radial-mode-name {
-      display: block;
-      font-family: var(--font-mono);
-      font-size: var(--text-xs);
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--accent);
-    }
-
-    .radial-mode-tag {
-      display: block;
-      margin-top: 3px;
-      font-size: 0.72rem;
-      line-height: 1.25;
-      color: var(--muted);
-    }
-
-    .radial-item {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      width: 44px;
-      height: 44px;
-      margin-left: -22px;
-      margin-top: -22px;
-      border-radius: 50%;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text);
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-      transition: border-color var(--dur-fast) var(--ease-out),
-                  background-color var(--dur-fast) var(--ease-out),
-                  color var(--dur-fast) var(--ease-out);
-    }
-
-    .radial-item svg {
-      width: 20px;
-      height: 20px;
-    }
-
-    .radial-item:hover,
-    .radial-item:focus-visible,
-    .radial-item.is-selected {
-      border-color: var(--accent);
-      background: rgba(var(--accent-rgb), 0.18);
-      color: var(--accent);
-      outline: none;
-    }
-
     /* Slide-over history drawer with custom thin dark scrollbar */
     .drawer-backdrop {
       position: fixed;
@@ -594,8 +611,6 @@
       z-index: 11;
       background: rgba(4, 5, 8, 0.52);
     }
-
-    .drawer-backdrop[hidden] { display: none; }
 
     .log-drawer {
       position: fixed;
@@ -628,8 +643,6 @@
       transform: translateX(0);
     }
 
-    .log-drawer[hidden] { display: none; }
-
     .drawer-header {
       display: flex;
       align-items: center;
@@ -657,23 +670,6 @@
       gap: var(--space-3);
       scrollbar-width: thin;
       scrollbar-color: rgba(var(--accent-rgb), 0.35) transparent;
-    }
-
-    .drawer-body::-webkit-scrollbar {
-      width: 6px;
-    }
-
-    .drawer-body::-webkit-scrollbar-track {
-      background: transparent;
-    }
-
-    .drawer-body::-webkit-scrollbar-thumb {
-      background: rgba(var(--accent-rgb), 0.32);
-      border-radius: 999px;
-    }
-
-    .drawer-body::-webkit-scrollbar-thumb:hover {
-      background: rgba(var(--accent-rgb), 0.55);
     }
 
     .drawer-entry {
@@ -732,8 +728,6 @@
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
     }
 
-    .shortcuts-modal[hidden] { display: none; }
-
     .shortcuts-list {
       margin: var(--space-3) 0 0;
       display: grid;
@@ -758,13 +752,85 @@
       color: var(--muted);
     }
 
+    /* Keep 844x390 landscape top bar on a single crisp row */
+    @media (min-width: 720px) and (max-width: 1023px) {
+      .top-bar {
+        grid-template-columns: auto auto minmax(0, 1fr);
+      }
+    }
+
+    /* Responsive top-bar collapse under 720px */
+    @media (max-width: 719px) {
+      .top-bar {
+        grid-template-columns: auto 1fr;
+      }
+
+      .mode-nav {
+        justify-self: end;
+      }
+
+      .mode-mobile-btn {
+        display: inline-flex;
+      }
+
+      .mode-bar {
+        display: none;
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+        min-width: 170px;
+        padding: 6px;
+        border-radius: var(--radius-md);
+        background: var(--drawer-bg);
+        border: 1px solid var(--border-strong);
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
+        z-index: 20;
+      }
+
+      .mode-nav.is-open .mode-bar {
+        display: flex;
+      }
+
+      .mode-chip-btn {
+        justify-content: flex-start;
+        min-height: 38px;
+        padding: 6px 10px;
+      }
+
+      .mode-chip-name {
+        display: inline;
+      }
+
+      .status-strip {
+        grid-column: 1 / -1;
+        justify-self: start;
+        justify-content: flex-start;
+        gap: 2px var(--space-3);
+      }
+    }
+
+    /* Compact phone portrait dock */
     @media (max-width: 560px) {
+      .top-bar {
+        padding-right: max(var(--space-3), env(safe-area-inset-right));
+        padding-left: max(var(--space-3), env(safe-area-inset-left));
+      }
+
+      .main-area,
+      .dock-row {
+        padding-right: max(var(--space-3), env(safe-area-inset-right));
+        padding-left: max(var(--space-3), env(safe-area-inset-left));
+      }
+
       .dock {
         flex-wrap: wrap;
         justify-content: space-between;
         border-radius: var(--radius-md);
         gap: 6px 4px;
-        padding: 8px;
+        padding: 6px 8px;
       }
 
       .command-form {
@@ -772,32 +838,26 @@
         flex: 1 0 100%;
         width: 100%;
       }
-
-      .radial-menu {
-        bottom: calc(122px + env(safe-area-inset-bottom));
-      }
-
-      .status-strip {
-        gap: 4px 10px;
-      }
     }
 
-    @media (max-height: 480px) {
-      .viewport {
-        padding-top: max(var(--space-2), env(safe-area-inset-top));
-        padding-bottom: max(var(--space-2), env(safe-area-inset-bottom));
+    /* Compact landscape phones (e.g. 844x390) */
+    @media (max-height: 460px) {
+      .top-bar {
+        padding-top: max(6px, env(safe-area-inset-top));
+        padding-bottom: 4px;
+      }
+
+      .main-area {
+        padding-top: 2px;
+        padding-bottom: 6px;
       }
 
       .subtitle-stage {
-        padding-bottom: var(--space-3);
-        max-height: calc(100dvh - 108px);
-        overflow: hidden;
+        max-height: min(50dvh, 100%);
       }
 
-      .radial-menu {
-        width: 210px;
-        height: 210px;
-        bottom: calc(68px + env(safe-area-inset-bottom));
+      .dock-row {
+        padding-bottom: max(6px, env(safe-area-inset-bottom));
       }
     }
 
@@ -811,9 +871,9 @@
 </head>
 <body data-mode="normal">
   <!-- =====================================================================
-       SECTION 3: INLINE SVG ICON SPRITE (ZERO EXTERNAL ASSETS)
+       SECTION 3: INLINE SVG ICON SPRITE (ZERO LAYOUT FOOTPRINT)
        ===================================================================== -->
-  <svg hidden aria-hidden="true">
+  <svg class="svg-sprite" hidden aria-hidden="true">
     <defs>
       <symbol id="ico-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <rect x="9" y="2.5" width="6" height="11" rx="3"></rect>
@@ -878,7 +938,7 @@
   </svg>
 
   <!-- =====================================================================
-       SECTION 4: FULL-BLEED DOM STRUCTURE
+       SECTION 4: FULL-BLEED BACKGROUND LAYERS + 3-ROW APP SHELL
        ===================================================================== -->
   <canvas id="hero-canvas" class="hero-canvas" aria-hidden="true"></canvas>
 
@@ -892,8 +952,43 @@
   <div class="vignette" aria-hidden="true"></div>
 
   <div class="viewport">
-    <header class="top-bar">
+    <header id="top-bar" class="top-bar">
       <h1 class="wordmark">MR. WHITE</h1>
+
+      <nav id="mode-nav" class="mode-nav" aria-label="Personality mode">
+        <button id="mode-mobile-btn" type="button" class="mode-mobile-btn" aria-expanded="false" aria-controls="mode-bar" aria-label="Personality mode: normal">
+          <svg aria-hidden="true"><use id="mode-mobile-icon" href="#mode-normal"></use></svg>
+          <span id="mode-mobile-label">normal</span>
+        </button>
+
+        <div id="mode-bar" class="mode-bar" role="group" aria-label="Select personality mode">
+          <button type="button" class="mode-chip-btn is-active" data-mode="normal" aria-pressed="true" aria-label="Normal mode: Dry, composed wit" title="normal: Dry, composed wit (1)">
+            <svg aria-hidden="true"><use href="#mode-normal"></use></svg>
+            <span class="mode-chip-name">normal</span>
+          </button>
+          <button type="button" class="mode-chip-btn" data-mode="sarcastic" aria-pressed="false" aria-label="Sarcastic mode: Sharp, unimpressed edge" title="sarcastic: Sharp, unimpressed edge (2)">
+            <svg aria-hidden="true"><use href="#mode-sarcastic"></use></svg>
+            <span class="mode-chip-name">sarcastic</span>
+          </button>
+          <button type="button" class="mode-chip-btn" data-mode="mysterious" aria-pressed="false" aria-label="Mysterious mode: Shadowed, cryptic calm" title="mysterious: Shadowed, cryptic calm (3)">
+            <svg aria-hidden="true"><use href="#mode-mysterious"></use></svg>
+            <span class="mode-chip-name">mysterious</span>
+          </button>
+          <button type="button" class="mode-chip-btn" data-mode="philosophical" aria-pressed="false" aria-label="Philosophical mode: Reflective, existential drift" title="philosophical: Reflective, existential drift (4)">
+            <svg aria-hidden="true"><use href="#mode-philosophical"></use></svg>
+            <span class="mode-chip-name">philosophical</span>
+          </button>
+          <button type="button" class="mode-chip-btn" data-mode="serious" aria-pressed="false" aria-label="Serious mode: Direct, minimal poise" title="serious: Direct, minimal poise (5)">
+            <svg aria-hidden="true"><use href="#mode-serious"></use></svg>
+            <span class="mode-chip-name">serious</span>
+          </button>
+          <button type="button" class="mode-chip-btn" data-mode="secret" aria-pressed="false" aria-label="Secret mode: Quiet, encrypted frequency" title="secret: Quiet, encrypted frequency (6)">
+            <svg aria-hidden="true"><use href="#mode-secret"></use></svg>
+            <span class="mode-chip-name">secret</span>
+          </button>
+        </div>
+      </nav>
+
       <dl class="status-strip" aria-label="Agent status">
         <div class="status-pair">
           <dt>model</dt>
@@ -914,15 +1009,17 @@
       </dl>
     </header>
 
-    <main class="subtitle-stage" aria-live="polite" aria-label="Conversation subtitles">
-      <div id="error-toast" class="error-toast" role="alert" hidden></div>
-      <div id="crisis-panel" class="crisis-panel" hidden></div>
-      <div id="partial-whisper" class="partial-whisper" hidden></div>
-      <div id="subtitle-stack" class="subtitle-stack"></div>
+    <main class="main-area">
+      <section id="subtitle-stage" class="subtitle-stage" aria-live="polite" aria-label="Conversation subtitles">
+        <div id="error-toast" class="error-toast" role="alert" hidden></div>
+        <div id="crisis-panel" class="crisis-panel" hidden></div>
+        <div id="partial-whisper" class="partial-whisper" hidden></div>
+        <div id="subtitle-stack" class="subtitle-stack"></div>
+      </section>
     </main>
 
-    <footer class="dock-row">
-      <div class="dock" role="region" aria-label="Controls">
+    <footer id="dock-row" class="dock-row">
+      <div id="dock" class="dock" role="region" aria-label="Controls">
         <button id="mic-btn" type="button" class="icon-btn mic-btn" aria-label="Start listening" title="Start listening (Space)">
           <svg aria-hidden="true"><use id="mic-icon-use" href="#ico-mic"></use></svg>
         </button>
@@ -934,10 +1031,6 @@
             <svg aria-hidden="true"><use href="#ico-send"></use></svg>
           </button>
         </form>
-
-        <button id="mode-btn" type="button" class="icon-btn mode-trigger" aria-label="Personality mode: normal" title="Switch mode (1-6)">
-          <svg aria-hidden="true"><use id="mode-icon-use" href="#mode-normal"></use></svg>
-        </button>
 
         <button id="log-btn" type="button" class="icon-btn" aria-label="Open conversation log" title="Conversation log (L)">
           <svg aria-hidden="true"><use href="#ico-log"></use></svg>
@@ -955,15 +1048,6 @@
         </button>
       </div>
     </footer>
-  </div>
-
-  <!-- Radial 6-mode menu -->
-  <div id="radial-backdrop" class="radial-backdrop" hidden></div>
-  <div id="radial-menu" class="radial-menu" role="dialog" aria-label="Select personality mode" hidden>
-    <div class="radial-center">
-      <span id="radial-mode-name" class="radial-mode-name">normal</span>
-      <span id="radial-mode-tag" class="radial-mode-tag">Dry, composed wit</span>
-    </div>
   </div>
 
   <!-- Slide-over conversation log drawer -->
@@ -1001,9 +1085,6 @@
   <script>
     /* =====================================================================
        SECTION 5: HERO STAGE ("THE WINDOW")
-       Film-noir venetian blinds over a hard mode-tinted light source with
-       volumetric shafts, drifting dust motes, and smooth attack/decay levels.
-       Exposes setState(), setLevel(), setMode(), setCrisis(), triggerTransition().
        ===================================================================== */
     const Stage = (() => {
       const canvas = document.getElementById("hero-canvas");
@@ -1036,14 +1117,12 @@
       let fpsEstimate = 60;
       let onLevelSmooth = null;
 
-      // Mode transition state (~400ms close-and-reopen curtain sweep)
       let transActive = false;
       let transStart = 0;
       let transMidFired = false;
       let transCallback = null;
       const TRANS_DUR = 400;
 
-      // Pre-allocated slat openness and dust mote pool (zero hot-loop allocations)
       const slatOpen = new Float32Array(SLAT_COUNT);
       const motes = Array.from({ length: MOTE_COUNT }, (_, idx) => ({
         x: (idx * 0.6180339887) % 1,
@@ -1087,14 +1166,10 @@
 
       function computeSlatTarget(i, tSec, transFactor) {
         if (crisis) return 0.11;
+        if (reducedQuery.matches) return 0.12;
 
         const norm = i / (SLAT_COUNT - 1);
         let base = 0.05;
-
-        // With reduced-motion: still slat frame; state/level modulate backlight opacity only
-        if (reducedQuery.matches) {
-          return 0.12;
-        }
 
         if (state === "idle") {
           base = 0.045 + Math.sin(tSec * 0.95 + i * 0.12) * 0.018;
@@ -1106,8 +1181,7 @@
         } else if (state === "processing") {
           const sweep = ((tSec * 0.85) % 1.35) - 0.17;
           const dist = (norm - sweep) / 0.15;
-          const beam = Math.exp(-dist * dist) * 0.72;
-          base = 0.06 + beam;
+          base = 0.06 + Math.exp(-dist * dist) * 0.72;
         } else if (state === "replying") {
           const rhythm = Math.sin(tSec * 5.2 - i * 0.24) * 0.06;
           base = 0.18 + replyPulse * 0.52 + rhythm;
@@ -1118,8 +1192,6 @@
 
       function drawFrame(nowMs, dtSec) {
         const tSec = nowMs * 0.001;
-
-        // Fast attack, slow decay + compressive curve so normal speech moves the blinds cleanly
         const compressed = Math.pow(rawLevel, 0.65);
         const rate = compressed > smoothLevel ? 0.42 : 0.10;
         smoothLevel += (compressed - smoothLevel) * rate;
@@ -1128,7 +1200,6 @@
 
         replyPulse = Math.max(0, replyPulse - dtSec * 3.2);
 
-        // Smooth RGB tint transition
         const dest = crisis ? CRISIS_RGB : targetRgb;
         const rgbRate = reducedQuery.matches ? 1 : 0.12;
         curRgb[0] += (dest[0] - curRgb[0]) * rgbRate;
@@ -1138,7 +1209,6 @@
         const g = Math.round(curRgb[1]);
         const b = Math.round(curRgb[2]);
 
-        // Mode-switch 400ms curtain dip
         let transFactor = 1;
         if (transActive) {
           const p = Math.min(1, (nowMs - transStart) / TRANS_DUR);
@@ -1156,7 +1226,6 @@
 
         ctx.clearRect(0, 0, vw, vh);
 
-        // Window aperture geometry (wide noir frame centered slightly above the subtitle zone)
         const winW = Math.min(vw * 0.86, Math.max(320, vh * 1.18));
         const winH = vh * 0.68;
         const winX = (vw - winW) * 0.5;
@@ -1172,7 +1241,6 @@
           beamGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
         }
 
-        // Hard backlight source glowing behind the blinds
         const backAlpha = crisis ? 0.16 : (0.22 + smoothLevel * 0.34) * transFactor;
         const glow = ctx.createRadialGradient(
           vw * 0.48, winY + winH * 0.42, winW * 0.05,
@@ -1184,7 +1252,6 @@
         ctx.fillStyle = glow;
         ctx.fillRect(0, 0, vw, vh);
 
-        // Update slats & draw volumetric beams through open gaps
         let avgOpen = 0;
         for (let i = 0; i < SLAT_COUNT; i += 1) {
           const target = computeSlatTarget(i, tSec, transFactor);
@@ -1197,12 +1264,10 @@
           const gapH = slatH * open;
 
           if (gapH > 1.2) {
-            // Crisp backlit window slit
             const slitAlpha = Math.min(0.88, (0.22 + open * 0.65) * (crisis ? 0.45 : 1));
             ctx.fillStyle = `rgba(${Math.min(255, r + 28)}, ${Math.min(255, g + 28)}, ${Math.min(255, b + 28)}, ${slitAlpha})`;
             ctx.fillRect(winX, y, winW, gapH);
 
-            // Soft diagonal volumetric shaft projecting into the room (reuses cached beamGrad)
             if (!crisis && open > 0.07) {
               ctx.save();
               ctx.translate(winX, y + gapH);
@@ -1219,28 +1284,22 @@
             }
           }
 
-          // Opaque dark blind slat casting noir shadow
           const darkH = Math.max(1.5, slatH - gapH);
           ctx.fillStyle = "rgba(6, 7, 10, 0.94)";
           ctx.fillRect(winX - 8, y + gapH, winW + 16, darkH);
 
-          // Subtle top specular highlight edge on each slat
           ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.06 + open * 0.09})`;
           ctx.fillRect(winX - 4, y + gapH, winW + 8, 1);
         }
 
-        // Subtle central vertical window mullion shadow
         ctx.fillStyle = "rgba(5, 6, 9, 0.55)";
         ctx.fillRect(vw * 0.5 - 3, winY, 6, winH);
 
-        // Soft outer frame mask blending the blinds into obsidian walls (cached on resize)
         ctx.fillStyle = maskLeftGrad;
         ctx.fillRect(0, 0, winX + 48, vh);
-
         ctx.fillStyle = maskRightGrad;
         ctx.fillRect(winX + winW - 48, 0, vw - (winX + winW - 48), vh);
 
-        // Drifting dust motes illuminated inside the beams
         avgOpen /= SLAT_COUNT;
         if (!crisis && !reducedQuery.matches && avgOpen > 0.04) {
           for (let i = 0; i < MOTE_COUNT; i += 1) {
@@ -1265,15 +1324,13 @@
       }
 
       function tick(nowMs) {
-        if (document.hidden) {
+        if (document.hidden || reducedQuery.matches) {
           rafId = null;
           return;
         }
         const dtMs = lastMs ? Math.min(64, nowMs - lastMs) : 16.67;
         lastMs = nowMs;
-        if (dtMs > 0) {
-          fpsEstimate = fpsEstimate * 0.9 + (1000 / dtMs) * 0.1;
-        }
+        if (dtMs > 0) fpsEstimate = fpsEstimate * 0.9 + (1000 / dtMs) * 0.1;
         drawFrame(nowMs, dtMs * 0.001);
         rafId = window.requestAnimationFrame(tick);
       }
@@ -1327,7 +1384,7 @@
         },
         setCrisis(active) {
           crisis = Boolean(active);
-          if (crisis) drawFrame(performance.now(), 0.016);
+          if (crisis || reducedQuery.matches) drawFrame(performance.now(), 0.016);
         },
         pulseReply(strength = 0.85) {
           replyPulse = Math.max(replyPulse, strength);
@@ -1349,18 +1406,10 @@
     })();
 
     /* =====================================================================
-       SECTION 6: APPLICATION CONTROLLER, SUBTITLES, DRAWER, RADIAL & KEYS
+       SECTION 6: APPLICATION CONTROLLER, TOP MODE BAR, SUBTITLES & DRAWER
        ===================================================================== */
     (() => {
-      const MODES = [
-        { id: "normal",        tag: "Dry, composed wit" },
-        { id: "sarcastic",     tag: "Sharp, unimpressed edge" },
-        { id: "mysterious",    tag: "Shadowed, cryptic calm" },
-        { id: "philosophical", tag: "Reflective, existential drift" },
-        { id: "serious",       tag: "Direct, minimal poise" },
-        { id: "secret",        tag: "Quiet, encrypted frequency" }
-      ];
-      const MODE_IDS = MODES.map((m) => m.id);
+      const MODE_IDS = ["normal", "sarcastic", "mysterious", "philosophical", "serious", "secret"];
       const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
       const body = document.body;
@@ -1368,6 +1417,14 @@
       const statMic = document.getElementById("stat-mic");
       const statThreshold = document.getElementById("stat-threshold");
       const statRule = document.getElementById("stat-rule");
+
+      const modeNav = document.getElementById("mode-nav");
+      const modeMobileBtn = document.getElementById("mode-mobile-btn");
+      const modeMobileIcon = document.getElementById("mode-mobile-icon");
+      const modeMobileLabel = document.getElementById("mode-mobile-label");
+      const modeChipBtns = Array.from(document.querySelectorAll(".mode-chip-btn"));
+
+      const subtitleStage = document.getElementById("subtitle-stage");
       const errorToast = document.getElementById("error-toast");
       const crisisPanel = document.getElementById("crisis-panel");
       const partialWhisper = document.getElementById("partial-whisper");
@@ -1377,17 +1434,10 @@
       const micIconUse = document.getElementById("mic-icon-use");
       const commandForm = document.getElementById("command-form");
       const commandInput = document.getElementById("command-input");
-      const modeBtn = document.getElementById("mode-btn");
-      const modeIconUse = document.getElementById("mode-icon-use");
       const logBtn = document.getElementById("log-btn");
       const resetBtn = document.getElementById("reset-btn");
       const resetRingCircle = document.getElementById("reset-ring-circle");
       const helpBtn = document.getElementById("help-btn");
-
-      const radialBackdrop = document.getElementById("radial-backdrop");
-      const radialMenu = document.getElementById("radial-menu");
-      const radialModeName = document.getElementById("radial-mode-name");
-      const radialModeTag = document.getElementById("radial-mode-tag");
 
       const drawerBackdrop = document.getElementById("drawer-backdrop");
       const logDrawer = document.getElementById("log-drawer");
@@ -1401,19 +1451,43 @@
       let agentState = "idle";
       let currentMode = "normal";
       let activeTurnEl = null;
-      let activeWhiteEl = null;
       let typingTimer = null;
       const historyLog = [];
-      const radialButtons = [];
+
+      function syncSubtitleOverflow() {
+        const overflow = subtitleStage.scrollHeight > subtitleStage.clientHeight + 2;
+        subtitleStage.classList.toggle("has-overflow", overflow);
+        if (overflow) subtitleStage.scrollTop = subtitleStage.scrollHeight;
+      }
 
       function applyMode(mode) {
         if (!MODE_IDS.includes(mode)) return;
         currentMode = mode;
         body.setAttribute("data-mode", mode);
-        modeIconUse.setAttribute("href", `#mode-${mode}`);
-        modeBtn.setAttribute("aria-label", `Personality mode: ${mode}`);
+        modeMobileIcon.setAttribute("href", `#mode-${mode}`);
+        modeMobileLabel.textContent = mode;
+        modeMobileBtn.setAttribute("aria-label", `Personality mode: ${mode}`);
+        modeChipBtns.forEach((btn) => {
+          const active = btn.dataset.mode === mode;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
         Stage.setMode(mode);
-        radialButtons.forEach((btn) => btn.classList.toggle("is-selected", btn.dataset.mode === mode));
+      }
+
+      function closeModeMenu() {
+        modeNav.classList.remove("is-open");
+        modeMobileBtn.setAttribute("aria-expanded", "false");
+      }
+
+      function chooseMode(modeId) {
+        closeModeMenu();
+        clearCrisis();
+        if (modeId === currentMode) return;
+        Stage.triggerTransition(() => {
+          applyMode(modeId);
+          send({ type: "set_mode", mode: modeId });
+        });
       }
 
       function applyState(state) {
@@ -1453,11 +1527,14 @@
               if (el.parentNode === subtitleStack) el.classList.add("is-fading");
             }, 4200);
             window.setTimeout(() => {
-              if (el.parentNode === subtitleStack) el.remove();
+              if (el.parentNode === subtitleStack) {
+                el.remove();
+                syncSubtitleOverflow();
+              }
             }, 5200);
           }
         });
-        while (subtitleStack.children.length > 2) {
+        while (subtitleStack.children.length > 1) {
           subtitleStack.firstElementChild.remove();
         }
       }
@@ -1513,7 +1590,7 @@
         turn.appendChild(you);
         subtitleStack.appendChild(turn);
         activeTurnEl = turn;
-        activeWhiteEl = null;
+        syncSubtitleOverflow();
       }
 
       function showReplySubtitle(text, instant) {
@@ -1525,13 +1602,14 @@
           subtitleStack.appendChild(activeTurnEl);
         }
         const white = document.createElement("div");
-        white.className = "subtitle-white";
+        const isLong = text.length > 180 || text.indexOf("\n") !== -1;
+        white.className = isLong ? "subtitle-white is-long" : "subtitle-white";
         activeTurnEl.appendChild(white);
-        activeWhiteEl = white;
 
         if (instant || reducedQuery.matches) {
           white.textContent = text;
           Stage.setState(agentState);
+          syncSubtitleOverflow();
           return;
         }
 
@@ -1542,6 +1620,7 @@
         function tick() {
           idx = Math.min(text.length, idx + step);
           white.textContent = text.slice(0, idx);
+          syncSubtitleOverflow();
           Stage.pulseReply(0.85);
           if (idx < text.length) {
             typingTimer = window.setTimeout(tick, 18);
@@ -1558,90 +1637,12 @@
           crisisPanel.hidden = true;
           crisisPanel.textContent = "";
           Stage.setCrisis(false);
+          syncSubtitleOverflow();
         }
       }
 
-      // Radial 6-mode menu setup
-      function setRadialPreview(meta) {
-        radialModeName.textContent = meta.id;
-        radialModeTag.textContent = meta.tag;
-      }
-
-      function chooseMode(modeId) {
-        closeRadial();
-        clearCrisis();
-        if (modeId === currentMode) return;
-        Stage.triggerTransition(() => {
-          applyMode(modeId);
-          send({ type: "set_mode", mode: modeId });
-        });
-      }
-
-      const SVG_NS = modeBtn.querySelector("svg").namespaceURI;
-
-      function layoutRadialButtons() {
-        const radius = window.innerHeight <= 480 ? 74 : 92;
-        radialButtons.forEach((btn, index) => {
-          const angle = (-Math.PI / 2) + (index * (Math.PI * 2)) / MODES.length;
-          btn.style.transform = `translate(${Math.cos(angle) * radius}px, ${Math.sin(angle) * radius}px)`;
-        });
-      }
-
-      MODES.forEach((meta, index) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "radial-item";
-        btn.dataset.mode = meta.id;
-        btn.setAttribute("aria-label", `${meta.id} mode: ${meta.tag}`);
-
-        const svg = document.createElementNS(SVG_NS, "svg");
-        svg.setAttribute("aria-hidden", "true");
-        const use = document.createElementNS(SVG_NS, "use");
-        use.setAttribute("href", `#mode-${meta.id}`);
-        svg.appendChild(use);
-        btn.appendChild(svg);
-
-        btn.addEventListener("pointerenter", () => setRadialPreview(meta));
-        btn.addEventListener("focus", () => setRadialPreview(meta));
-        btn.addEventListener("click", () => chooseMode(meta.id));
-        btn.addEventListener("keydown", (e) => {
-          if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-            e.preventDefault();
-            radialButtons[(index + 1) % radialButtons.length].focus();
-          } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-            e.preventDefault();
-            radialButtons[(index - 1 + radialButtons.length) % radialButtons.length].focus();
-          }
-        });
-
-        radialMenu.appendChild(btn);
-        radialButtons.push(btn);
-      });
-      layoutRadialButtons();
-      window.addEventListener("resize", layoutRadialButtons);
-
-      function openRadial() {
-        closeDrawer();
-        closeShortcuts();
-        const meta = MODES.find((m) => m.id === currentMode) || MODES[0];
-        setRadialPreview(meta);
-        radialBackdrop.hidden = false;
-        radialMenu.hidden = false;
-        window.requestAnimationFrame(() => radialMenu.classList.add("is-open"));
-        const activeBtn = radialButtons.find((b) => b.dataset.mode === currentMode) || radialButtons[0];
-        if (activeBtn) activeBtn.focus();
-      }
-
-      function closeRadial() {
-        if (radialMenu.hidden) return;
-        radialMenu.classList.remove("is-open");
-        radialBackdrop.hidden = true;
-        radialMenu.hidden = true;
-      }
-
-      // Slide-over drawer setup
       function openDrawer() {
-        closeRadial();
+        closeModeMenu();
         closeShortcuts();
         renderDrawer();
         drawerBackdrop.hidden = false;
@@ -1660,7 +1661,7 @@
       }
 
       function openShortcuts() {
-        closeRadial();
+        closeModeMenu();
         closeDrawer();
         shortcutsModal.hidden = false;
         shortcutsCloseBtn.focus();
@@ -1670,7 +1671,7 @@
         shortcutsModal.hidden = true;
       }
 
-      // Press-and-hold Reset (~1 second) with SVG circular progress ring
+      // Press-and-hold Reset (~1 second) with circular SVG progress ring
       const RING_CIRCUMFERENCE = 113.1;
       const HOLD_MS = 1000;
       let holdRaf = null;
@@ -1692,10 +1693,10 @@
         errorToast.hidden = true;
         subtitleStack.replaceChildren();
         activeTurnEl = null;
-        activeWhiteEl = null;
         historyLog.length = 0;
         renderDrawer();
         statRule.textContent = "none";
+        syncSubtitleOverflow();
         send({ type: "reset_memory" });
       }
 
@@ -1734,13 +1735,13 @@
       });
       resetBtn.addEventListener("blur", cancelHold);
 
-      // WebSocket connection & message dispatch
       function send(payload) {
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify(payload));
         } else {
           errorToast.textContent = "Disconnected from server.";
           errorToast.hidden = false;
+          syncSubtitleOverflow();
         }
       }
 
@@ -1757,6 +1758,7 @@
           } else if (msg.type === "partial") {
             partialWhisper.textContent = msg.text;
             partialWhisper.hidden = false;
+            syncSubtitleOverflow();
           } else if (msg.type === "heard") {
             clearCrisis();
             partialWhisper.textContent = "";
@@ -1771,10 +1773,10 @@
               stopTypewriter();
               subtitleStack.replaceChildren();
               activeTurnEl = null;
-              activeWhiteEl = null;
               Stage.setCrisis(true);
               crisisPanel.textContent = msg.text;
               crisisPanel.hidden = false;
+              syncSubtitleOverflow();
             } else {
               clearCrisis();
               if (msg.mode && msg.mode !== currentMode) {
@@ -1792,6 +1794,7 @@
           } else if (msg.type === "error") {
             errorToast.textContent = msg.message;
             errorToast.hidden = false;
+            syncSubtitleOverflow();
           }
         });
 
@@ -1801,7 +1804,21 @@
         });
       }
 
-      // Dock control events
+      // Mode bar & dock controls
+      modeMobileBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const open = modeNav.classList.toggle("is-open");
+        modeMobileBtn.setAttribute("aria-expanded", String(open));
+      });
+
+      modeChipBtns.forEach((btn) => {
+        btn.addEventListener("click", () => chooseMode(btn.dataset.mode));
+      });
+
+      document.addEventListener("click", (e) => {
+        if (!modeNav.contains(e.target)) closeModeMenu();
+      });
+
       micBtn.addEventListener("click", () => {
         errorToast.hidden = true;
         clearCrisis();
@@ -1819,58 +1836,27 @@
         commandInput.value = "";
       });
 
-      let modeLongPressTimer = null;
-      let openedByLongPress = false;
-      modeBtn.addEventListener("pointerdown", () => {
-        openedByLongPress = false;
-        modeLongPressTimer = window.setTimeout(() => {
-          modeLongPressTimer = null;
-          openedByLongPress = true;
-          openRadial();
-        }, 320);
-      });
-      modeBtn.addEventListener("pointerup", () => {
-        if (modeLongPressTimer !== null) {
-          clearTimeout(modeLongPressTimer);
-          modeLongPressTimer = null;
-        }
-      });
-      modeBtn.addEventListener("pointercancel", () => {
-        if (modeLongPressTimer !== null) {
-          clearTimeout(modeLongPressTimer);
-          modeLongPressTimer = null;
-        }
-      });
-      modeBtn.addEventListener("click", () => {
-        if (openedByLongPress) {
-          openedByLongPress = false;
-          return;
-        }
-        if (radialMenu.hidden) openRadial();
-        else closeRadial();
-      });
-
-      radialBackdrop.addEventListener("click", closeRadial);
       logBtn.addEventListener("click", () => (logDrawer.hidden ? openDrawer() : closeDrawer()));
       drawerBackdrop.addEventListener("click", closeDrawer);
       drawerCloseBtn.addEventListener("click", closeDrawer);
       helpBtn.addEventListener("click", () => (shortcutsModal.hidden ? openShortcuts() : closeShortcuts()));
       shortcutsCloseBtn.addEventListener("click", closeShortcuts);
 
-      // Global keyboard shortcuts
+      window.addEventListener("resize", syncSubtitleOverflow);
+
       document.addEventListener("keydown", (e) => {
         const target = e.target;
         const inInput = target === commandInput || (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA"));
         const onInteractive = target && (target.tagName === "BUTTON" || target.tagName === "A" || inInput);
 
         if (e.key === "Escape") {
-          const hadRadial = !radialMenu.hidden;
+          const hadMenu = modeNav.classList.contains("is-open");
           const hadDrawer = !logDrawer.hidden;
           const hadHelp = !shortcutsModal.hidden;
-          closeRadial();
+          closeModeMenu();
           closeDrawer();
           closeShortcuts();
-          if (hadRadial) modeBtn.focus();
+          if (hadMenu) modeMobileBtn.focus();
           else if (hadDrawer) logBtn.focus();
           else if (hadHelp) helpBtn.focus();
           return;
@@ -1894,7 +1880,7 @@
           else closeShortcuts();
         } else if (e.key >= "1" && e.key <= "6") {
           e.preventDefault();
-          chooseMode(MODES[Number(e.key) - 1].id);
+          chooseMode(MODE_IDS[Number(e.key) - 1]);
         }
       });
 
