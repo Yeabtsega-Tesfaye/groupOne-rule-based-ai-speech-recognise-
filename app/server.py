@@ -225,12 +225,17 @@ class MrWhiteBridge:
                             self.last_level_at = now
                             self.send_event({"type": "level", "value": normalize_level(rms, 250.0)})
 
+                    def _on_hearing(partial=""):
+                        self.send_event({"type": "status", "state": "hearing"})
+                        if partial:
+                            self.send_event({"type": "partial", "text": partial})
+
                     self.send_event({"type": "status", "state": "listening"})
                     for status, payload in self.speech.stream_listen(
                         source,
                         self.stop_event,
                         on_chunk=_emit_chunk_level,
-                        on_hearing=lambda: self.send_event({"type": "status", "state": "hearing"}),
+                        on_hearing=_on_hearing,
                         on_listening=lambda: self.send_event({"type": "status", "state": "listening"}),
                     ):
                         if self.stop_event.is_set():

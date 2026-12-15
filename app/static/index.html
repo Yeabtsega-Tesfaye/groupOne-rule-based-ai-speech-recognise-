@@ -152,6 +152,17 @@
       pointer-events: none;
     }
 
+    .partial-line {
+      min-height: 1.25em;
+      font-size: 0.84rem;
+      font-style: italic;
+      color: var(--muted);
+      text-align: center;
+      max-width: 90%;
+    }
+
+    .partial-line[hidden] { display: none; }
+
     .error-bar {
       padding: 9px 12px;
       border-radius: 8px;
@@ -322,6 +333,7 @@
         <canvas id="orb" width="240" height="240" aria-hidden="true"></canvas>
         <span id="state-tag" class="state-tag">IDLE</span>
       </div>
+      <div id="partial-line" class="partial-line" hidden></div>
     </div>
 
     <div id="error-box" class="error-bar" role="alert" hidden></div>
@@ -357,6 +369,7 @@
     const chatInput = document.getElementById("chat-input");
     const resetBtn = document.getElementById("reset-btn");
     const stateTag = document.getElementById("state-tag");
+    const partialLine = document.getElementById("partial-line");
     const lastRuleEl = document.getElementById("last-rule");
     const modeLabel = document.getElementById("mode-label");
     const errorBox = document.getElementById("error-box");
@@ -391,6 +404,10 @@
       const active = state === "listening" || state === "hearing";
       micBtn.textContent = active ? "Stop" : "Start";
       micBtn.classList.toggle("active", active);
+      if (state === "idle" || state === "listening") {
+        partialLine.textContent = "";
+        partialLine.hidden = true;
+      }
       if (state === "idle") micLevel = 0;
     }
 
@@ -451,9 +468,14 @@
         const msg = JSON.parse(event.data);
         if (msg.type === "status") {
           updateState(msg.state);
+        } else if (msg.type === "partial") {
+          partialLine.textContent = `Hearing: ${msg.text}`;
+          partialLine.hidden = false;
         } else if (msg.type === "level") {
           micLevel = Number(msg.value) || 0;
         } else if (msg.type === "heard") {
+          partialLine.textContent = "";
+          partialLine.hidden = true;
           addMessage("YOU", msg.text, "line-you", false);
         } else if (msg.type === "reply") {
           const isCrisis = msg.rule === "crisis";

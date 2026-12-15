@@ -86,9 +86,11 @@ class QuietMicrophone(sr.Microphone):
 # ----- Settings -----
 SAMPLE_RATE = 16000        # native rate Vosk expects
 STREAM_CHUNK = 800         # 50 ms of 16 kHz mono audio per read
+STREAM_FRAME_BYTES = 1600  # feed Vosk in >= 50 ms (1600-byte) 16 kHz frames
 LISTEN_TIMEOUT = 6         # seconds to wait for speech to START (used by listen())
 PHRASE_LIMIT = 10          # maximum seconds for ONE spoken phrase
-MIC_INDEX = None           # None = system default; see list_microphones()
+_env_mic = os.environ.get("MR_WHITE_MIC_INDEX")
+MIC_INDEX = int(_env_mic) if _env_mic is not None and _env_mic.strip() else None
 
 recognizer = sr.Recognizer()
 recognizer.dynamic_energy_threshold = False   # prevent loud words from pushing threshold too high
@@ -201,14 +203,57 @@ def transcribe(audio):
     raise ValueError(f"Unknown SPEECH_BACKEND: {SPEECH_BACKEND!r}")
 
 
+class _AudioConditioner:
+    """Remove DC offset and gently boost quiet microphones without pumping silence."""
+
+    def __init__(self, width=2):
+        self.width = width
+        self.dc_mean = 0.0
+        self.speech_peak = 0.0
+        self.gain = 1.0
+
+    def process(self, chunk):
+        if not chunk:
+            return chunk
+
+        # Smoothly track and subtract any steady DC bias from laptop sound hardware.
+        avg = audioop.avg(chunk, self.width)
+        self.dc_mean = 0.85 * self.dc_mean + 0.15 * avg
+        clean = audioop.bias(chunk, self.width, -int(round(self.dc_mean)))
+
+        peak = audioop.max(clean, self.width)
+        rms = audioop.rms(clean, self.width)
+
+        # Only update gain target during active speech (above room noise), never during pauses.
+        if rms > 120:
+            self.speech_peak = float(peak) if self.speech_peak == 0 else (0.9 * self.speech_peak + 0.1 * peak)
+
+        if 0 < self.speech_peak < 9000:
+            target_gain = min(3.5, 9000.0 / self.speech_peak)
+        else:
+            target_gain = 1.0
+
+        self.gain = 0.95 * self.gain + 0.05 * target_gain
+        if peak > 0:
+            safe_gain = min(self.gain, 24000.0 / peak)
+        else:
+            safe_gain = 1.0
+
+        if safe_gain > 1.05:
+            return audioop.mul(clean, self.width, safe_gain)
+        return clean
+
+
 def stream_listen(source, stop_event, on_chunk=None, on_hearing=None, on_listening=None):
     """Stream raw mic chunks directly into Vosk so opening syllables are never clipped."""
     if vosk_model is None:
         raise RuntimeError("Vosk model not loaded. Call load_vosk_model() first.")
 
     vosk_rec = KaldiRecognizer(vosk_model, SAMPLE_RATE)
+    conditioner = _AudioConditioner(width=source.SAMPLE_WIDTH)
     ratecv_state = None
-    hearing = False
+    pending = bytearray()
+    last_partial = ""
 
     while not stop_event.is_set():
         try:
@@ -220,6 +265,7 @@ def stream_listen(source, stop_event, on_chunk=None, on_hearing=None, on_listeni
         if not chunk:
             break
 
+        chunk = conditioner.process(chunk)
         if on_chunk is not None:
             on_chunk(chunk)
 
@@ -228,19 +274,26 @@ def stream_listen(source, stop_event, on_chunk=None, on_hearing=None, on_listeni
                 chunk, source.SAMPLE_WIDTH, 1, source.SAMPLE_RATE, SAMPLE_RATE, ratecv_state
             )
 
-        if vosk_rec.AcceptWaveform(chunk):
+        pending.extend(chunk)
+        if len(pending) < STREAM_FRAME_BYTES:
+            continue
+
+        frame = bytes(pending)
+        pending.clear()
+
+        if vosk_rec.AcceptWaveform(frame):
             text = json.loads(vosk_rec.Result()).get("text", "").strip()
-            hearing = False
+            last_partial = ""
             if text:
                 yield ("ok", text)
             elif on_listening is not None:
                 on_listening()
         else:
-            if not hearing and on_hearing is not None:
-                partial = json.loads(vosk_rec.PartialResult()).get("partial", "").strip()
-                if partial:
-                    hearing = True
-                    on_hearing()
+            partial = json.loads(vosk_rec.PartialResult()).get("partial", "").strip()
+            if partial and partial != last_partial:
+                last_partial = partial
+                if on_hearing is not None:
+                    on_hearing(partial)
 
 
 def listen(source, timeout=LISTEN_TIMEOUT, phrase_time_limit=PHRASE_LIMIT):

@@ -10,7 +10,7 @@ Mr. White is a rule-based, voice-controlled conversational agent powered offline
 .venv/bin/python3 -m app
 ```
 
-Then open `http://127.0.0.1:8000` in your browser. (The server binds to `127.0.0.1` only.)
+Then open `http://127.0.0.1:8000` in your browser. (The server binds to `127.0.0.1` only. Use `--list-mics` and `--mic <index>` if you want to select a specific input microphone.)
 
 ## Setup & Tests
 

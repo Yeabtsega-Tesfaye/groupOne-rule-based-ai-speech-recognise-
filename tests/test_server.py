@@ -22,7 +22,8 @@ class _FakeStream:
         self.closed = False
 
     def read(self, size):
-        samples = array("h", (int(self.amplitude * math.sin(i * 0.2)) for i in range(max(1, size // 2))))
+        # PyAudio's stream.read(frames) returns `frames` 16-bit samples (size * 2 bytes).
+        samples = array("h", (int(self.amplitude * math.sin(i * 0.2)) for i in range(max(1, size))))
         return samples.tobytes()
 
     def close(self):
@@ -202,7 +203,7 @@ def test_stream_listen_resamples_and_emits_hearing_without_clipping(monkeypatch)
     import threading
     from mr_white import speech as real_speech
 
-    calls = {"chunks": 0, "hearing": 0, "listening": 0}
+    calls = {"chunks": 0, "hearing": [], "listening": 0}
 
     class _FakeKaldi:
         def __init__(self, model, rate):
@@ -223,7 +224,8 @@ def test_stream_listen_resamples_and_emits_hearing_without_clipping(monkeypatch)
     monkeypatch.setattr(real_speech, "KaldiRecognizer", _FakeKaldi)
 
     stream = _FakeStream(amplitude=1400)
-    source = SimpleNamespace(stream=stream, SAMPLE_RATE=48000, SAMPLE_WIDTH=2, CHUNK=960)
+    # 2400 samples @ 48 kHz = 50 ms -> resamples to 1600 bytes @ 16 kHz per read
+    source = SimpleNamespace(stream=stream, SAMPLE_RATE=48000, SAMPLE_WIDTH=2, CHUNK=2400)
     stop_event = threading.Event()
 
     results = []
@@ -231,7 +233,7 @@ def test_stream_listen_resamples_and_emits_hearing_without_clipping(monkeypatch)
         source,
         stop_event,
         on_chunk=lambda _c: calls.__setitem__("chunks", calls["chunks"] + 1),
-        on_hearing=lambda: calls.__setitem__("hearing", calls["hearing"] + 1),
+        on_hearing=lambda partial="": calls["hearing"].append(partial),
         on_listening=lambda: calls.__setitem__("listening", calls["listening"] + 1),
     ):
         results.append(item)
@@ -239,8 +241,24 @@ def test_stream_listen_resamples_and_emits_hearing_without_clipping(monkeypatch)
 
     assert results == [("ok", "hello mr white")]
     assert calls["chunks"] == 3
-    assert calls["hearing"] == 1
+    assert calls["hearing"] == ["hello"]
     assert calls["listening"] == 1
+
+
+def test_audio_conditioner_removes_dc_and_lifts_quiet_mic():
+    import audioop
+    from mr_white.speech import _AudioConditioner
+
+    cond = _AudioConditioner(width=2)
+    # Quiet 400-amplitude speech riding on a +600 DC offset
+    raw = array("h", (int(600 + 400 * math.sin(i * 0.2)) for i in range(800))).tobytes()
+    out = raw
+    for _ in range(25):
+        out = cond.process(raw)
+
+    assert abs(audioop.avg(out, 2)) < 120
+    assert audioop.max(out, 2) > 900
+    assert audioop.max(out, 2) <= 24000
 
 
 def test_websocket_streaming_bridge_loop_and_stop():
@@ -250,7 +268,7 @@ def test_websocket_streaming_bridge_loop_and_stop():
             if on_chunk:
                 on_chunk(chunk)
             if on_hearing:
-                on_hearing()
+                on_hearing("what is")
             yield ("ok", "what is five plus three")
             while not stop_event.is_set():
                 time.sleep(0.02)
@@ -265,6 +283,7 @@ def test_websocket_streaming_bridge_loop_and_stop():
         events = _drain_until(ws, lambda items: any(x["type"] == "session" and x["turns"] == 1 for x in items))
         assert any(x["type"] == "level" and x["value"] > 0 for x in events)
         assert any(x["type"] == "status" and x["state"] == "hearing" for x in events)
+        assert any(x["type"] == "partial" and x["text"] == "what is" for x in events)
         assert any(x["type"] == "reply" and x["rule"] == "math" and "8" in x["text"] for x in events)
 
         ws.send_json({"type": "stop"})
