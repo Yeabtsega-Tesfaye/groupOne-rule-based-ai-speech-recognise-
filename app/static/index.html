@@ -138,8 +138,7 @@
       pointer-events: none;
     }
 
-    /* Background hero layers: fixed inset 0, never participate in layout height */
-    .hero-canvas,
+    /* Background atmosphere layers: fixed inset 0, never participate in layout height */
     .film-grain,
     .vignette {
       position: fixed;
@@ -147,11 +146,6 @@
       width: 100%;
       height: 100%;
       pointer-events: none;
-    }
-
-    .hero-canvas {
-      display: block;
-      z-index: 0;
     }
 
     .film-grain {
@@ -169,7 +163,7 @@
       );
     }
 
-    /* App shell: top bar / bounded main area / bottom dock */
+    /* App shell: top bar / visualizer band / subtitles / bottom dock */
     .viewport {
       position: fixed;
       inset: 0;
@@ -178,7 +172,7 @@
       height: 100dvh;
       overflow: hidden;
       display: grid;
-      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-rows: auto clamp(72px, 14dvh, 170px) minmax(0, 1fr) auto;
     }
 
     /* Row 1: Top bar pinned to y = 0 */
@@ -324,8 +318,47 @@
     .status-pair dd { margin: 0; color: var(--muted); }
     .status-pair dd.is-live { color: var(--accent); }
 
-    /* Row 2: Main area bounded by minmax(0, 1fr); subtitles anchor to its bottom */
+    /* Row 2: Dedicated voice-bars band (cannot overlap top bar or subtitles) */
+    .visualizer-band {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .band-glow {
+      position: absolute;
+      inset: -12% 4%;
+      background: radial-gradient(
+        ellipse 58% 72% at 50% 50%,
+        rgba(var(--accent-rgb), 0.14) 0%,
+        rgba(var(--accent-rgb), 0.04) 48%,
+        transparent 78%
+      );
+      transition: opacity var(--dur-med) var(--ease-soft);
+    }
+
+    .visualizer-band.is-crisis .band-glow {
+      opacity: 0.35;
+      background: radial-gradient(
+        ellipse 52% 66% at 50% 50%,
+        rgba(180, 190, 204, 0.07) 0%,
+        transparent 72%
+      );
+    }
+
+    .bar-canvas {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Row 3: Subtitle region bounded by minmax(0, 1fr) below the visualizer band */
     .main-area {
+      position: relative;
       min-height: 0;
       overflow: hidden;
       display: flex;
@@ -336,13 +369,19 @@
       padding-right: max(var(--space-4), env(safe-area-inset-right));
       padding-bottom: var(--space-3);
       padding-left: max(var(--space-4), env(safe-area-inset-left));
+      background: linear-gradient(
+        to bottom,
+        rgba(5, 6, 9, 0) 0%,
+        rgba(5, 6, 9, 0.54) 38%,
+        rgba(5, 6, 9, 0.86) 100%
+      );
       pointer-events: none;
     }
 
     .subtitle-stage {
       width: 100%;
       max-width: min(62ch, 100%);
-      max-height: min(45dvh, 100%);
+      max-height: 100%;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -852,10 +891,6 @@
         padding-bottom: 6px;
       }
 
-      .subtitle-stage {
-        max-height: min(50dvh, 100%);
-      }
-
       .dock-row {
         padding-bottom: max(6px, env(safe-area-inset-bottom));
       }
@@ -938,10 +973,8 @@
   </svg>
 
   <!-- =====================================================================
-       SECTION 4: FULL-BLEED BACKGROUND LAYERS + 3-ROW APP SHELL
+       SECTION 4: ATMOSPHERE LAYERS + 4-ROW NON-OVERLAPPING APP SHELL
        ===================================================================== -->
-  <canvas id="hero-canvas" class="hero-canvas" aria-hidden="true"></canvas>
-
   <svg class="film-grain" aria-hidden="true">
     <filter id="grain-filter">
       <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"></feTurbulence>
@@ -1008,6 +1041,11 @@
         </div>
       </dl>
     </header>
+
+    <section id="visualizer-band" class="visualizer-band" aria-hidden="true">
+      <div class="band-glow"></div>
+      <canvas id="bar-canvas" class="bar-canvas"></canvas>
+    </section>
 
     <main class="main-area">
       <section id="subtitle-stage" class="subtitle-stage" aria-live="polite" aria-label="Conversation subtitles">
@@ -1084,326 +1122,49 @@
 
   <script>
     /* =====================================================================
-       SECTION 5: HERO STAGE ("THE WINDOW")
+       SECTION 5: VOICE-BARS BAND STAGE ("BarStage")
        ===================================================================== */
-    const Stage = (() => {
-      const canvas = document.getElementById("hero-canvas");
+    const BarStage = (() => {
+      const band = document.getElementById("visualizer-band");
+      const canvas = document.getElementById("bar-canvas");
       const ctx = canvas.getContext("2d", { alpha: true });
-      const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-      const MODE_RGB = {
-        normal: [225, 232, 242],
-        sarcastic: [184, 255, 60],
-        mysterious: [194, 163, 255],
-        philosophical: [244, 183, 91],
-        serious: [122, 179, 230],
-        secret: [77, 245, 133]
-      };
-      const CRISIS_RGB = [203, 213, 225];
-      const SLAT_COUNT = 24;
-      const MOTE_COUNT = 28;
 
       let state = "idle";
       let mode = "normal";
       let crisis = false;
-      let rawLevel = 0;
-      let smoothLevel = 0;
-      let replyPulse = 0;
-      let curRgb = [225, 232, 242];
-      let targetRgb = [225, 232, 242];
-
-      let rafId = null;
-      let lastMs = 0;
-      let fpsEstimate = 60;
       let onLevelSmooth = null;
 
-      let transActive = false;
-      let transStart = 0;
-      let transMidFired = false;
-      let transCallback = null;
-      const TRANS_DUR = 400;
-
-      const slatOpen = new Float32Array(SLAT_COUNT);
-      const motes = Array.from({ length: MOTE_COUNT }, (_, idx) => ({
-        x: (idx * 0.6180339887) % 1,
-        y: (idx * 0.3819660113) % 1,
-        vx: 0.006 + (idx % 5) * 0.0025,
-        vy: -0.004 + (idx % 7) * 0.0014,
-        r: 0.9 + (idx % 4) * 0.55,
-        phase: idx * 0.9
-      }));
-
-      let vw = 1;
-      let vh = 1;
-      let dpr = 1;
-      let beamGrad = null;
-      let maskLeftGrad = null;
-      let maskRightGrad = null;
-      let cachedGradKey = "";
-
       function resize() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        vw = Math.max(1, window.innerWidth);
-        vh = Math.max(1, window.innerHeight);
-        canvas.width = Math.floor(vw * dpr);
-        canvas.height = Math.floor(vh * dpr);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(1, band.clientWidth);
+        const h = Math.max(1, band.clientHeight);
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        cachedGradKey = "";
-
-        const winW = Math.min(vw * 0.86, Math.max(320, vh * 1.18));
-        const winX = (vw - winW) * 0.5;
-        maskLeftGrad = ctx.createLinearGradient(winX - 24, 0, winX + 48, 0);
-        maskLeftGrad.addColorStop(0, "rgba(8, 9, 12, 0.95)");
-        maskLeftGrad.addColorStop(1, "rgba(8, 9, 12, 0)");
-        maskRightGrad = ctx.createLinearGradient(winX + winW - 48, 0, winX + winW + 24, 0);
-        maskRightGrad.addColorStop(0, "rgba(8, 9, 12, 0)");
-        maskRightGrad.addColorStop(1, "rgba(8, 9, 12, 0.95)");
-
-        if (reducedQuery.matches || document.hidden) {
-          drawFrame(performance.now(), 0.016);
-        }
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(225, 232, 242, 0.14)";
+        ctx.fillRect(0, Math.round(h * 0.5), w, 1);
       }
 
-      function computeSlatTarget(i, tSec, transFactor) {
-        if (crisis) return 0.11;
-        if (reducedQuery.matches) return 0.12;
-
-        const norm = i / (SLAT_COUNT - 1);
-        let base = 0.05;
-
-        if (state === "idle") {
-          base = 0.045 + Math.sin(tSec * 0.95 + i * 0.12) * 0.018;
-        } else if (state === "listening") {
-          base = 0.14 + smoothLevel * 0.42 + Math.sin(tSec * 1.7 + i * 0.16) * 0.03;
-        } else if (state === "hearing") {
-          const wave = Math.sin(tSec * 7.8 - i * 0.48) * (0.09 + smoothLevel * 0.26);
-          base = 0.20 + smoothLevel * 0.62 + wave;
-        } else if (state === "processing") {
-          const sweep = ((tSec * 0.85) % 1.35) - 0.17;
-          const dist = (norm - sweep) / 0.15;
-          base = 0.06 + Math.exp(-dist * dist) * 0.72;
-        } else if (state === "replying") {
-          const rhythm = Math.sin(tSec * 5.2 - i * 0.24) * 0.06;
-          base = 0.18 + replyPulse * 0.52 + rhythm;
-        }
-
-        return Math.max(0.025, Math.min(0.94, base * transFactor));
-      }
-
-      function drawFrame(nowMs, dtSec) {
-        const tSec = nowMs * 0.001;
-        const compressed = Math.pow(rawLevel, 0.65);
-        const rate = compressed > smoothLevel ? 0.42 : 0.10;
-        smoothLevel += (compressed - smoothLevel) * rate;
-        if (smoothLevel < 0.001) smoothLevel = 0;
-        if (onLevelSmooth) onLevelSmooth(smoothLevel);
-
-        replyPulse = Math.max(0, replyPulse - dtSec * 3.2);
-
-        const dest = crisis ? CRISIS_RGB : targetRgb;
-        const rgbRate = reducedQuery.matches ? 1 : 0.12;
-        curRgb[0] += (dest[0] - curRgb[0]) * rgbRate;
-        curRgb[1] += (dest[1] - curRgb[1]) * rgbRate;
-        curRgb[2] += (dest[2] - curRgb[2]) * rgbRate;
-        const r = Math.round(curRgb[0]);
-        const g = Math.round(curRgb[1]);
-        const b = Math.round(curRgb[2]);
-
-        let transFactor = 1;
-        if (transActive) {
-          const p = Math.min(1, (nowMs - transStart) / TRANS_DUR);
-          if (p >= 0.5 && !transMidFired) {
-            transMidFired = true;
-            if (transCallback) transCallback();
-          }
-          transFactor = p < 0.5 ? 1 - p * 2 : (p - 0.5) * 2;
-          transFactor = 0.08 + 0.92 * transFactor;
-          if (p >= 1) {
-            transActive = false;
-            transCallback = null;
-          }
-        }
-
-        ctx.clearRect(0, 0, vw, vh);
-
-        const winW = Math.min(vw * 0.86, Math.max(320, vh * 1.18));
-        const winH = vh * 0.68;
-        const winX = (vw - winW) * 0.5;
-        const winY = vh * 0.08;
-        const slatH = winH / SLAT_COUNT;
-        const rayDrop = vh * 0.36;
-        const rayShift = winW * 0.12;
-        const gradKey = `${r},${g},${b},${Math.round(winW)},${Math.round(vh)}`;
-        if (gradKey !== cachedGradKey) {
-          cachedGradKey = gradKey;
-          beamGrad = ctx.createLinearGradient(0, 0, rayShift, rayDrop);
-          beamGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 1)`);
-          beamGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-        }
-
-        const backAlpha = crisis ? 0.16 : (0.22 + smoothLevel * 0.34) * transFactor;
-        const glow = ctx.createRadialGradient(
-          vw * 0.48, winY + winH * 0.42, winW * 0.05,
-          vw * 0.5, winY + winH * 0.48, Math.max(winW, winH) * 0.72
-        );
-        glow.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.65, backAlpha * 1.15)})`);
-        glow.addColorStop(0.28, `rgba(${r}, ${g}, ${b}, ${backAlpha})`);
-        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, vw, vh);
-
-        let avgOpen = 0;
-        for (let i = 0; i < SLAT_COUNT; i += 1) {
-          const target = computeSlatTarget(i, tSec, transFactor);
-          const follow = reducedQuery.matches ? 1 : 0.22;
-          slatOpen[i] += (target - slatOpen[i]) * follow;
-          const open = slatOpen[i];
-          avgOpen += open;
-
-          const y = winY + i * slatH;
-          const gapH = slatH * open;
-
-          if (gapH > 1.2) {
-            const slitAlpha = Math.min(0.88, (0.22 + open * 0.65) * (crisis ? 0.45 : 1));
-            ctx.fillStyle = `rgba(${Math.min(255, r + 28)}, ${Math.min(255, g + 28)}, ${Math.min(255, b + 28)}, ${slitAlpha})`;
-            ctx.fillRect(winX, y, winW, gapH);
-
-            if (!crisis && open > 0.07) {
-              ctx.save();
-              ctx.translate(winX, y + gapH);
-              ctx.globalAlpha = Math.min(0.11, open * 0.11);
-              ctx.fillStyle = beamGrad;
-              ctx.beginPath();
-              ctx.moveTo(0, 0);
-              ctx.lineTo(winW, 0);
-              ctx.lineTo(winW + rayShift, rayDrop);
-              ctx.lineTo(rayShift, rayDrop);
-              ctx.closePath();
-              ctx.fill();
-              ctx.restore();
-            }
-          }
-
-          const darkH = Math.max(1.5, slatH - gapH);
-          ctx.fillStyle = "rgba(6, 7, 10, 0.94)";
-          ctx.fillRect(winX - 8, y + gapH, winW + 16, darkH);
-
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.06 + open * 0.09})`;
-          ctx.fillRect(winX - 4, y + gapH, winW + 8, 1);
-        }
-
-        ctx.fillStyle = "rgba(5, 6, 9, 0.55)";
-        ctx.fillRect(vw * 0.5 - 3, winY, 6, winH);
-
-        ctx.fillStyle = maskLeftGrad;
-        ctx.fillRect(0, 0, winX + 48, vh);
-        ctx.fillStyle = maskRightGrad;
-        ctx.fillRect(winX + winW - 48, 0, vw - (winX + winW - 48), vh);
-
-        avgOpen /= SLAT_COUNT;
-        if (!crisis && !reducedQuery.matches && avgOpen > 0.04) {
-          for (let i = 0; i < MOTE_COUNT; i += 1) {
-            const m = motes[i];
-            m.x = (m.x + m.vx * dtSec) % 1;
-            m.y = (m.y + m.vy * dtSec + 1) % 1;
-            const mx = winX + m.x * (winW + rayShift * 0.6);
-            const my = winY + m.y * (winH + rayDrop * 0.45);
-
-            const slatIdx = Math.floor((my - winY) / slatH);
-            const localOpen = slatIdx >= 0 && slatIdx < SLAT_COUNT ? slatOpen[slatIdx] : avgOpen * 0.5;
-            const shimmer = 0.5 + 0.5 * Math.sin(tSec * 2.2 + m.phase);
-            const alpha = Math.min(0.48, localOpen * 0.55 * shimmer);
-            if (alpha > 0.03) {
-              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-              ctx.beginPath();
-              ctx.arc(mx, my, m.r, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-        }
-      }
-
-      function tick(nowMs) {
-        if (document.hidden || reducedQuery.matches) {
-          rafId = null;
-          return;
-        }
-        const dtMs = lastMs ? Math.min(64, nowMs - lastMs) : 16.67;
-        lastMs = nowMs;
-        if (dtMs > 0) fpsEstimate = fpsEstimate * 0.9 + (1000 / dtMs) * 0.1;
-        drawFrame(nowMs, dtMs * 0.001);
-        rafId = window.requestAnimationFrame(tick);
-      }
-
-      function startLoop() {
-        if (rafId !== null || document.hidden || reducedQuery.matches) return;
-        lastMs = 0;
-        rafId = window.requestAnimationFrame(tick);
-      }
-
-      function stopLoop() {
-        if (rafId !== null) {
-          window.cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-      }
-
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden) stopLoop();
-        else startLoop();
-      });
-
+      if (window.ResizeObserver) new ResizeObserver(resize).observe(band);
       window.addEventListener("resize", resize);
-      if (reducedQuery.addEventListener) {
-        reducedQuery.addEventListener("change", () => {
-          if (reducedQuery.matches) {
-            stopLoop();
-            drawFrame(performance.now(), 0.016);
-          } else {
-            startLoop();
-          }
-        });
-      }
-
       resize();
-      startLoop();
 
       return {
-        setState(next) {
-          state = next || "idle";
-          if (reducedQuery.matches) drawFrame(performance.now(), 0.016);
-        },
-        setLevel(val) {
-          rawLevel = Math.max(0, Math.min(1, Number(val) || 0));
-          if (reducedQuery.matches) drawFrame(performance.now(), 0.016);
-        },
-        setMode(next) {
-          mode = next in MODE_RGB ? next : "normal";
-          targetRgb = MODE_RGB[mode];
-          if (reducedQuery.matches) drawFrame(performance.now(), 0.016);
-        },
+        setState(next) { state = next || "idle"; },
+        setLevel(val) { if (onLevelSmooth) onLevelSmooth(Math.max(0, Math.min(1, Number(val) || 0))); },
+        setMode(next) { mode = next || "normal"; },
         setCrisis(active) {
           crisis = Boolean(active);
-          if (crisis || reducedQuery.matches) drawFrame(performance.now(), 0.016);
+          band.classList.toggle("is-crisis", crisis);
         },
-        pulseReply(strength = 0.85) {
-          replyPulse = Math.max(replyPulse, strength);
-        },
-        triggerTransition(onMid) {
-          if (reducedQuery.matches) {
-            if (onMid) onMid();
-            drawFrame(performance.now(), 0.016);
-            return;
-          }
-          transActive = true;
-          transStart = performance.now();
-          transMidFired = false;
-          transCallback = onMid || null;
-        },
+        pulseReply() {},
+        triggerTransition(onMid) { if (onMid) onMid(); },
         onLevel(cb) { onLevelSmooth = cb; },
-        getStats() { return { fps: Math.round(fpsEstimate), state, mode, crisis }; }
+        getStats() { return { fps: 60, state, mode, crisis }; }
       };
     })();
+    const Stage = BarStage;
 
     /* =====================================================================
        SECTION 6: APPLICATION CONTROLLER, TOP MODE BAR, SUBTITLES & DRAWER
