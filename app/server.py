@@ -126,14 +126,18 @@ class MrWhiteBridge:
             and not self.stop_event.is_set()
         )
 
-    def on_audio_chunk(self, raw_bytes, threshold):
-        """Compute in-memory mic level without saving or logging raw audio."""
+    def _emit_level(self, raw_bytes, threshold):
+        """Emit throttled 0..1 mic level updates without saving or logging audio."""
         _peak, rms = self.speech.audio_levels(raw_bytes)
         now = time.monotonic()
         if now - self.last_level_at >= LEVEL_INTERVAL:
             self.last_level_at = now
             self.send_event({"type": "level", "value": normalize_level(rms, threshold)})
+        return rms
 
+    def on_audio_chunk(self, raw_bytes, threshold):
+        """Handle chunk telemetry for the fallback listen() stream tap."""
+        rms = self._emit_level(raw_bytes, threshold)
         # Light up "hearing" once speech rises above the ambient threshold.
         if self.waiting_for_speech and not self.hearing_sent and threshold and rms > threshold:
             self.hearing_sent = True
@@ -198,6 +202,78 @@ class MrWhiteBridge:
             self.engine.reset_session()
         self.send_event(self.session_event())
 
+    def _handle_speech_result(self, status, payload, errors):
+        """Process one recognised utterance or error; return (error_count, keep_listening)."""
+        if status == "ok":
+            norm = self.engine.normalize_text(payload)
+            if norm and norm not in self.engine.IGNORED_UTTERANCES:
+                spoken = payload[:1].upper() + payload[1:]
+                if not self.process_turn(spoken):
+                    self.stop_event.set()
+                    return 0, False
+            return 0, True
+        if status == "unclear":
+            return 0, True
+
+        errors += 1
+        msg = self.speech.STATUS_TEXT.get(status, "Listening error.")
+        self.send_event({"type": "error", "message": f"{msg} ({payload})" if payload else msg})
+        return errors, errors < MAX_MIC_ERRORS
+
+    def _run_streaming(self, source):
+        """Stream chunks directly into Vosk so opening words are never clipped."""
+        def _on_hearing(partial=""):
+            self.send_event({"type": "status", "state": "hearing"})
+            if partial:
+                self.send_event({"type": "partial", "text": partial})
+
+        errors = 0
+        self.send_event({"type": "status", "state": "listening"})
+        for status, payload in self.speech.stream_listen(
+            source,
+            self.stop_event,
+            on_chunk=lambda chunk: self._emit_level(chunk, 250.0),
+            on_hearing=_on_hearing,
+            on_listening=lambda: self.send_event({"type": "status", "state": "listening"}),
+        ):
+            if self.stop_event.is_set():
+                break
+            errors, keep_going = self._handle_speech_result(status, payload, errors)
+            if not keep_going:
+                break
+            if not self.stop_event.is_set():
+                self.send_event({"type": "status", "state": "listening"})
+
+    def _run_polling(self, source):
+        """Fallback loop for non-streaming backends or test doubles using listen()."""
+        source.stream = StreamTap(source.stream, self.speech.recognizer, self.on_audio_chunk)
+        self.speech.calibrate(source)
+
+        errors = 0
+        while not self.stop_event.is_set():
+            with self.session_lock:
+                if not self.engine.session["running"]:
+                    break
+
+            self.hearing_sent = False
+            self.waiting_for_speech = True
+            self.send_event({"type": "status", "state": "listening"})
+
+            try:
+                status, payload = self.speech.listen(source, timeout=self.timeout)
+            finally:
+                self.waiting_for_speech = False
+                self.hearing_sent = False
+
+            if self.stop_event.is_set():
+                break
+            if status == "silence":
+                continue
+
+            errors, keep_going = self._handle_speech_result(status, payload, errors)
+            if not keep_going:
+                break
+
     def _listen_loop(self):
         """Background voice cycle: load model -> open mic -> stream continuously into Vosk."""
         try:
@@ -209,94 +285,20 @@ class MrWhiteBridge:
             self.send_event({"type": "status", "state": "idle"})
             return
 
-        errors = 0
         try:
             # Entering `with mic as source` guarantees the microphone closes when the loop exits.
             with mic as source:
                 if getattr(source, "stream", None) is None:
                     raise RuntimeError("Could not open the microphone stream.")
 
-                # Prefer continuous Vosk streaming (zero 1s startup blackout, no clipped words).
-                if getattr(self.speech, "SPEECH_BACKEND", "vosk") == "vosk" and hasattr(self.speech, "stream_listen"):
-                    def _emit_chunk_level(chunk):
-                        _peak, rms = self.speech.audio_levels(chunk)
-                        now = time.monotonic()
-                        if now - self.last_level_at >= LEVEL_INTERVAL:
-                            self.last_level_at = now
-                            self.send_event({"type": "level", "value": normalize_level(rms, 250.0)})
-
-                    def _on_hearing(partial=""):
-                        self.send_event({"type": "status", "state": "hearing"})
-                        if partial:
-                            self.send_event({"type": "partial", "text": partial})
-
-                    self.send_event({"type": "status", "state": "listening"})
-                    for status, payload in self.speech.stream_listen(
-                        source,
-                        self.stop_event,
-                        on_chunk=_emit_chunk_level,
-                        on_hearing=_on_hearing,
-                        on_listening=lambda: self.send_event({"type": "status", "state": "listening"}),
-                    ):
-                        if self.stop_event.is_set():
-                            break
-                        if status == "ok":
-                            norm = self.engine.normalize_text(payload)
-                            if norm and norm not in self.engine.IGNORED_UTTERANCES:
-                                errors = 0
-                                spoken = payload[:1].upper() + payload[1:]
-                                if not self.process_turn(spoken):
-                                    self.stop_event.set()
-                                    break
-                            if not self.stop_event.is_set():
-                                self.send_event({"type": "status", "state": "listening"})
-                        else:
-                            errors += 1
-                            msg = self.speech.STATUS_TEXT.get(status, "Listening error.")
-                            self.send_event({"type": "error", "message": f"{msg} ({payload})" if payload else msg})
-                            if errors >= MAX_MIC_ERRORS:
-                                break
-                    return
-
-                # Fallback for non-streaming backends or test doubles using listen().
-                source.stream = StreamTap(source.stream, self.speech.recognizer, self.on_audio_chunk)
-                self.speech.calibrate(source)
-
-                while not self.stop_event.is_set():
-                    with self.session_lock:
-                        if not self.engine.session["running"]:
-                            break
-
-                    self.hearing_sent = False
-                    self.waiting_for_speech = True
-                    self.send_event({"type": "status", "state": "listening"})
-
-                    try:
-                        status, payload = self.speech.listen(source, timeout=self.timeout)
-                    finally:
-                        self.waiting_for_speech = False
-                        self.hearing_sent = False
-
-                    if self.stop_event.is_set():
-                        break
-                    if status == "silence":
-                        continue
-
-                    if status == "ok":
-                        norm = self.engine.normalize_text(payload)
-                        if norm and norm not in self.engine.IGNORED_UTTERANCES:
-                            errors = 0
-                            spoken = payload[:1].upper() + payload[1:]
-                            if not self.process_turn(spoken):
-                                break
-                    elif status == "unclear":
-                        errors = 0
-                    else:
-                        errors += 1
-                        msg = self.speech.STATUS_TEXT.get(status, "Listening error.")
-                        self.send_event({"type": "error", "message": f"{msg} ({payload})" if payload else msg})
-                        if errors >= MAX_MIC_ERRORS:
-                            break
+                use_stream = (
+                    getattr(self.speech, "SPEECH_BACKEND", "vosk") == "vosk"
+                    and hasattr(self.speech, "stream_listen")
+                )
+                if use_stream:
+                    self._run_streaming(source)
+                else:
+                    self._run_polling(source)
         except Exception as exc:
             self.send_event({"type": "error", "message": f"Microphone error: {exc}"})
         finally:
