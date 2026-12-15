@@ -239,12 +239,35 @@
       justify-content: flex-end;
       gap: var(--space-3);
       min-height: 0;
+      pointer-events: none;
     }
 
     .subtitle-stack {
       display: flex;
       flex-direction: column;
-      gap: var(--space-3);
+      gap: var(--space-4);
+    }
+
+    .subtitle-turn {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      transition: transform 900ms var(--ease-out),
+                  opacity 900ms var(--ease-soft),
+                  filter 900ms var(--ease-soft);
+      will-change: transform, opacity, filter;
+    }
+
+    .subtitle-turn.is-drifting {
+      transform: translateY(-14px);
+      opacity: 0.42;
+      filter: blur(1.4px);
+    }
+
+    .subtitle-turn.is-fading {
+      transform: translateY(-28px);
+      opacity: 0;
+      filter: blur(3px);
     }
 
     .subtitle-you {
@@ -283,11 +306,12 @@
       color: #fecaca;
       font-size: var(--text-sm);
       margin-bottom: var(--space-2);
+      pointer-events: auto;
     }
 
     .error-toast[hidden] { display: none; }
 
-    /* Crisis calm panel */
+    /* Crisis calm panel: high-contrast neutral, zero effects, zero auto-dismiss */
     .crisis-panel {
       padding: var(--space-4);
       border-radius: var(--radius-sm);
@@ -298,6 +322,7 @@
       font-size: var(--text-base);
       line-height: 1.6;
       white-space: pre-wrap;
+      pointer-events: auto;
     }
 
     .crisis-panel[hidden] { display: none; }
@@ -436,6 +461,303 @@
       border-color: rgba(var(--accent-rgb), 0.28);
     }
 
+    /* Press-and-hold Reset progress ring */
+    .hold-ring {
+      position: absolute;
+      inset: 0;
+      width: 44px;
+      height: 44px;
+      transform: rotate(-90deg);
+      pointer-events: none;
+    }
+
+    .hold-ring circle {
+      fill: none;
+      stroke: var(--danger);
+      stroke-width: 2.4;
+      stroke-linecap: round;
+      stroke-dasharray: 113.1;
+      stroke-dashoffset: 113.1;
+      opacity: 0;
+    }
+
+    .icon-btn.is-holding .hold-ring circle {
+      opacity: 1;
+    }
+
+    /* Radial mode menu centered above the dock */
+    .radial-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9;
+      background: rgba(4, 5, 8, 0.45);
+    }
+
+    .radial-backdrop[hidden] { display: none; }
+
+    .radial-menu {
+      position: fixed;
+      left: 50%;
+      bottom: calc(82px + env(safe-area-inset-bottom));
+      transform: translateX(-50%) scale(0.94);
+      width: 256px;
+      height: 256px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--drawer-bg);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+      z-index: 10;
+      opacity: 0;
+      transition: opacity var(--dur-fast) var(--ease-out),
+                  transform var(--dur-fast) var(--ease-out);
+    }
+
+    @supports (backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px)) {
+      .radial-menu {
+        -webkit-backdrop-filter: blur(18px);
+        backdrop-filter: blur(18px);
+      }
+    }
+
+    .radial-menu.is-open {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    .radial-menu[hidden] { display: none; }
+
+    .radial-center {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 120px;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .radial-mode-name {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .radial-mode-tag {
+      display: block;
+      margin-top: 3px;
+      font-size: 0.72rem;
+      line-height: 1.25;
+      color: var(--muted);
+    }
+
+    .radial-item {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+      margin-top: -22px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: border-color var(--dur-fast) var(--ease-out),
+                  background-color var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out);
+    }
+
+    .radial-item svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .radial-item:hover,
+    .radial-item:focus-visible,
+    .radial-item.is-selected {
+      border-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.18);
+      color: var(--accent);
+      outline: none;
+    }
+
+    /* Slide-over history drawer with custom thin dark scrollbar */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 11;
+      background: rgba(4, 5, 8, 0.52);
+    }
+
+    .drawer-backdrop[hidden] { display: none; }
+
+    .log-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(420px, 92vw);
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      background: var(--drawer-bg);
+      border-left: 1px solid var(--border);
+      padding-top: max(var(--space-4), env(safe-area-inset-top));
+      padding-right: max(var(--space-4), env(safe-area-inset-right));
+      padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+      padding-left: var(--space-4);
+      transform: translateX(100%);
+      transition: transform var(--dur-med) var(--ease-out);
+      box-shadow: -20px 0 60px rgba(0, 0, 0, 0.65);
+    }
+
+    @supports (backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px)) {
+      .log-drawer {
+        -webkit-backdrop-filter: blur(20px);
+        backdrop-filter: blur(20px);
+      }
+    }
+
+    .log-drawer.is-open {
+      transform: translateX(0);
+    }
+
+    .log-drawer[hidden] { display: none; }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: var(--space-3);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .drawer-title {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .drawer-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      margin-top: var(--space-3);
+      padding-right: var(--space-2);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      scrollbar-width: thin;
+      scrollbar-color: rgba(var(--accent-rgb), 0.35) transparent;
+    }
+
+    .drawer-body::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .drawer-body::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .drawer-body::-webkit-scrollbar-thumb {
+      background: rgba(var(--accent-rgb), 0.32);
+      border-radius: 999px;
+    }
+
+    .drawer-body::-webkit-scrollbar-thumb:hover {
+      background: rgba(var(--accent-rgb), 0.55);
+    }
+
+    .drawer-entry {
+      padding: var(--space-2) var(--space-3);
+      border-left: 2px solid rgba(255, 255, 255, 0.16);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .drawer-entry.is-white {
+      border-left-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.05);
+      font-family: var(--font-serif);
+    }
+
+    .drawer-entry.is-crisis {
+      border-left-color: #cbd5e1;
+      background: #14171d;
+      font-family: var(--font-sans);
+    }
+
+    .drawer-entry-head {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-2);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      color: var(--dim);
+      margin-bottom: 3px;
+    }
+
+    .drawer-entry.is-white .drawer-entry-head {
+      color: var(--accent);
+    }
+
+    .drawer-empty {
+      margin: auto 0;
+      text-align: center;
+      font-size: var(--text-sm);
+      color: var(--dim);
+    }
+
+    /* Shortcuts overlay */
+    .shortcuts-modal {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: min(360px, 90vw);
+      z-index: 14;
+      background: var(--drawer-bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: var(--space-4);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
+    }
+
+    .shortcuts-modal[hidden] { display: none; }
+
+    .shortcuts-list {
+      margin: var(--space-3) 0 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: var(--space-2) var(--space-4);
+      font-size: var(--text-sm);
+      align-items: center;
+    }
+
+    .shortcuts-list dt {
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      color: var(--accent);
+      border: 1px solid rgba(var(--accent-rgb), 0.35);
+      border-radius: 6px;
+      padding: 2px 7px;
+      text-align: center;
+    }
+
+    .shortcuts-list dd {
+      margin: 0;
+      color: var(--muted);
+    }
+
     @media (max-width: 560px) {
       .dock {
         gap: 4px;
@@ -485,6 +807,10 @@
         <circle cx="4" cy="6" r="1"></circle>
         <circle cx="4" cy="12" r="1"></circle>
         <circle cx="4" cy="18" r="1"></circle>
+      </symbol>
+      <symbol id="ico-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M6 6l12 12"></path>
+        <path d="M18 6l-12 12"></path>
       </symbol>
       <symbol id="ico-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="9"></circle>
@@ -585,7 +911,10 @@
           <svg aria-hidden="true"><use href="#ico-log"></use></svg>
         </button>
 
-        <button id="reset-btn" type="button" class="icon-btn" aria-label="Reset memory" title="Hold to reset memory">
+        <button id="reset-btn" type="button" class="icon-btn" aria-label="Hold to reset memory" title="Hold 1s to reset memory">
+          <svg class="hold-ring" viewBox="0 0 44 44" aria-hidden="true">
+            <circle id="reset-ring-circle" cx="22" cy="22" r="18"></circle>
+          </svg>
           <svg aria-hidden="true"><use href="#ico-reset"></use></svg>
         </button>
 
@@ -594,6 +923,47 @@
         </button>
       </div>
     </footer>
+  </div>
+
+  <!-- Radial 6-mode menu -->
+  <div id="radial-backdrop" class="radial-backdrop" hidden></div>
+  <div id="radial-menu" class="radial-menu" role="dialog" aria-label="Select personality mode" hidden>
+    <div class="radial-center">
+      <span id="radial-mode-name" class="radial-mode-name">normal</span>
+      <span id="radial-mode-tag" class="radial-mode-tag">Dry, composed wit</span>
+    </div>
+  </div>
+
+  <!-- Slide-over conversation log drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="log-drawer" class="log-drawer" aria-label="Conversation log" hidden>
+    <div class="drawer-header">
+      <h2 class="drawer-title">Conversation Log</h2>
+      <button id="drawer-close-btn" type="button" class="icon-btn" aria-label="Close conversation log">
+        <svg aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+    <div id="drawer-body" class="drawer-body">
+      <p class="drawer-empty">No conversation recorded yet.</p>
+    </div>
+  </aside>
+
+  <!-- Keyboard shortcuts overlay -->
+  <div id="shortcuts-modal" class="shortcuts-modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" hidden>
+    <div class="drawer-header">
+      <h2 class="drawer-title">Shortcuts</h2>
+      <button id="shortcuts-close-btn" type="button" class="icon-btn" aria-label="Close shortcuts">
+        <svg aria-hidden="true"><use href="#ico-close"></use></svg>
+      </button>
+    </div>
+    <dl class="shortcuts-list">
+      <dt>/</dt><dd>Focus command input</dd>
+      <dt>Space</dt><dd>Toggle microphone</dd>
+      <dt>L</dt><dd>Toggle conversation log</dd>
+      <dt>1 – 6</dt><dd>Switch personality mode</dd>
+      <dt>?</dt><dd>Toggle this shortcuts guide</dd>
+      <dt>Esc</dt><dd>Close open panels</dd>
+    </dl>
   </div>
 
   <script>
@@ -926,10 +1296,20 @@
     })();
 
     /* =====================================================================
-       SECTION 6: APPLICATION CONTROLLER & WEBSOCKET WIRING
+       SECTION 6: APPLICATION CONTROLLER, SUBTITLES, DRAWER, RADIAL & KEYS
        ===================================================================== */
     (() => {
-      const MODES = ["normal", "sarcastic", "mysterious", "philosophical", "serious", "secret"];
+      const MODES = [
+        { id: "normal",        tag: "Dry, composed wit" },
+        { id: "sarcastic",     tag: "Sharp, unimpressed edge" },
+        { id: "mysterious",    tag: "Shadowed, cryptic calm" },
+        { id: "philosophical", tag: "Reflective, existential drift" },
+        { id: "serious",       tag: "Direct, minimal poise" },
+        { id: "secret",        tag: "Quiet, encrypted frequency" }
+      ];
+      const MODE_IDS = MODES.map((m) => m.id);
+      const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
       const body = document.body;
       const statModel = document.getElementById("stat-model");
       const statMic = document.getElementById("stat-mic");
@@ -939,27 +1319,48 @@
       const crisisPanel = document.getElementById("crisis-panel");
       const partialWhisper = document.getElementById("partial-whisper");
       const subtitleStack = document.getElementById("subtitle-stack");
+
       const micBtn = document.getElementById("mic-btn");
       const micIconUse = document.getElementById("mic-icon-use");
       const commandForm = document.getElementById("command-form");
       const commandInput = document.getElementById("command-input");
       const modeBtn = document.getElementById("mode-btn");
       const modeIconUse = document.getElementById("mode-icon-use");
+      const logBtn = document.getElementById("log-btn");
       const resetBtn = document.getElementById("reset-btn");
+      const resetRingCircle = document.getElementById("reset-ring-circle");
+      const helpBtn = document.getElementById("help-btn");
+
+      const radialBackdrop = document.getElementById("radial-backdrop");
+      const radialMenu = document.getElementById("radial-menu");
+      const radialModeName = document.getElementById("radial-mode-name");
+      const radialModeTag = document.getElementById("radial-mode-tag");
+
+      const drawerBackdrop = document.getElementById("drawer-backdrop");
+      const logDrawer = document.getElementById("log-drawer");
+      const drawerCloseBtn = document.getElementById("drawer-close-btn");
+      const drawerBody = document.getElementById("drawer-body");
+
+      const shortcutsModal = document.getElementById("shortcuts-modal");
+      const shortcutsCloseBtn = document.getElementById("shortcuts-close-btn");
 
       let ws = null;
       let agentState = "idle";
       let currentMode = "normal";
-      let lastYouNode = null;
-      let lastWhiteNode = null;
+      let activeTurnEl = null;
+      let activeWhiteEl = null;
+      let typingTimer = null;
+      const historyLog = [];
+      const radialButtons = [];
 
       function applyMode(mode) {
-        if (!MODES.includes(mode)) return;
+        if (!MODE_IDS.includes(mode)) return;
         currentMode = mode;
         body.setAttribute("data-mode", mode);
         modeIconUse.setAttribute("href", `#mode-${mode}`);
         modeBtn.setAttribute("aria-label", `Personality mode: ${mode}`);
         Stage.setMode(mode);
+        radialButtons.forEach((btn) => btn.classList.toggle("is-selected", btn.dataset.mode === mode));
       }
 
       function applyState(state) {
@@ -968,6 +1369,7 @@
         micIconUse.setAttribute("href", active ? "#ico-stop" : "#ico-mic");
         micBtn.classList.toggle("is-active", active);
         micBtn.setAttribute("aria-label", active ? "Stop listening" : "Start listening");
+        micBtn.setAttribute("title", active ? "Stop listening (Space)" : "Start listening (Space)");
         statMic.textContent = active ? state : (state === "processing" ? "busy" : "off");
         statMic.classList.toggle("is-live", active);
         if (state === "idle" || state === "listening") {
@@ -975,29 +1377,295 @@
           partialWhisper.hidden = true;
         }
         if (state === "idle") Stage.setLevel(0);
-        Stage.setState(state);
+        if (typingTimer === null) Stage.setState(state);
       }
 
       Stage.onLevel((smoothed) => {
         micBtn.style.setProperty("--mic-level", smoothed.toFixed(3));
       });
 
-      function showSubtitles(speaker, text) {
-        subtitleStack.replaceChildren();
-        if (speaker === "YOU") {
-          lastYouNode = document.createElement("div");
-          lastYouNode.className = "subtitle-you";
-          lastYouNode.textContent = text;
-          lastWhiteNode = null;
-        } else {
-          lastWhiteNode = document.createElement("div");
-          lastWhiteNode.className = "subtitle-white";
-          lastWhiteNode.textContent = text;
+      function stopTypewriter() {
+        if (typingTimer !== null) {
+          clearTimeout(typingTimer);
+          typingTimer = null;
         }
-        if (lastYouNode) subtitleStack.appendChild(lastYouNode);
-        if (lastWhiteNode) subtitleStack.appendChild(lastWhiteNode);
       }
 
+      function driftPreviousTurns() {
+        const turns = Array.from(subtitleStack.children);
+        turns.forEach((el) => {
+          if (!el.classList.contains("is-drifting")) {
+            el.classList.add("is-drifting");
+            window.setTimeout(() => {
+              if (el.parentNode === subtitleStack) el.classList.add("is-fading");
+            }, 4200);
+            window.setTimeout(() => {
+              if (el.parentNode === subtitleStack) el.remove();
+            }, 5200);
+          }
+        });
+        while (subtitleStack.children.length > 2) {
+          subtitleStack.firstElementChild.remove();
+        }
+      }
+
+      function recordHistory(speaker, text, rule = "") {
+        historyLog.push({ speaker, text, rule });
+        renderDrawer();
+      }
+
+      function renderDrawer() {
+        drawerBody.replaceChildren();
+        if (historyLog.length === 0) {
+          const empty = document.createElement("p");
+          empty.className = "drawer-empty";
+          empty.textContent = "No conversation recorded yet.";
+          drawerBody.appendChild(empty);
+          return;
+        }
+        for (const item of historyLog) {
+          const entry = document.createElement("div");
+          const isWhite = item.speaker === "MR. WHITE";
+          const isCrisis = item.rule === "crisis";
+          entry.className = "drawer-entry" + (isWhite ? " is-white" : "") + (isCrisis ? " is-crisis" : "");
+
+          const head = document.createElement("div");
+          head.className = "drawer-entry-head";
+          const who = document.createElement("span");
+          who.textContent = item.speaker;
+          head.appendChild(who);
+          if (item.rule) {
+            const tag = document.createElement("span");
+            tag.textContent = item.rule;
+            head.appendChild(tag);
+          }
+
+          const msg = document.createElement("div");
+          msg.textContent = item.text;
+
+          entry.appendChild(head);
+          entry.appendChild(msg);
+          drawerBody.appendChild(entry);
+        }
+        drawerBody.scrollTop = drawerBody.scrollHeight;
+      }
+
+      function showUserSubtitle(text) {
+        driftPreviousTurns();
+        const turn = document.createElement("div");
+        turn.className = "subtitle-turn";
+        const you = document.createElement("div");
+        you.className = "subtitle-you";
+        you.textContent = text;
+        turn.appendChild(you);
+        subtitleStack.appendChild(turn);
+        activeTurnEl = turn;
+        activeWhiteEl = null;
+      }
+
+      function showReplySubtitle(text, instant) {
+        stopTypewriter();
+        if (!activeTurnEl || activeTurnEl.parentNode !== subtitleStack) {
+          driftPreviousTurns();
+          activeTurnEl = document.createElement("div");
+          activeTurnEl.className = "subtitle-turn";
+          subtitleStack.appendChild(activeTurnEl);
+        }
+        const white = document.createElement("div");
+        white.className = "subtitle-white";
+        activeTurnEl.appendChild(white);
+        activeWhiteEl = white;
+
+        if (instant || reducedQuery.matches) {
+          white.textContent = text;
+          Stage.setState(agentState);
+          return;
+        }
+
+        Stage.setState("replying");
+        let idx = 0;
+        const step = Math.max(1, Math.ceil(text.length / 48));
+
+        function tick() {
+          idx = Math.min(text.length, idx + step);
+          white.textContent = text.slice(0, idx);
+          Stage.pulseReply(0.85);
+          if (idx < text.length) {
+            typingTimer = window.setTimeout(tick, 18);
+          } else {
+            typingTimer = null;
+            Stage.setState(agentState);
+          }
+        }
+        tick();
+      }
+
+      function clearCrisis() {
+        if (!crisisPanel.hidden) {
+          crisisPanel.hidden = true;
+          crisisPanel.textContent = "";
+          Stage.setCrisis(false);
+        }
+      }
+
+      // Radial 6-mode menu setup
+      function setRadialPreview(meta) {
+        radialModeName.textContent = meta.id;
+        radialModeTag.textContent = meta.tag;
+      }
+
+      function chooseMode(modeId) {
+        closeRadial();
+        clearCrisis();
+        if (modeId === currentMode) return;
+        Stage.triggerTransition(() => {
+          applyMode(modeId);
+          send({ type: "set_mode", mode: modeId });
+        });
+      }
+
+      const SVG_NS = modeBtn.querySelector("svg").namespaceURI;
+
+      MODES.forEach((meta, index) => {
+        const angle = (-Math.PI / 2) + (index * (Math.PI * 2)) / MODES.length;
+        const radius = 92;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "radial-item";
+        btn.dataset.mode = meta.id;
+        btn.setAttribute("aria-label", `${meta.id} mode: ${meta.tag}`);
+        btn.style.transform = `translate(${Math.cos(angle) * radius}px, ${Math.sin(angle) * radius}px)`;
+
+        const svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("aria-hidden", "true");
+        const use = document.createElementNS(SVG_NS, "use");
+        use.setAttribute("href", `#mode-${meta.id}`);
+        svg.appendChild(use);
+        btn.appendChild(svg);
+
+        btn.addEventListener("pointerenter", () => setRadialPreview(meta));
+        btn.addEventListener("focus", () => setRadialPreview(meta));
+        btn.addEventListener("click", () => chooseMode(meta.id));
+
+        radialMenu.appendChild(btn);
+        radialButtons.push(btn);
+      });
+
+      function openRadial() {
+        closeDrawer();
+        closeShortcuts();
+        const meta = MODES.find((m) => m.id === currentMode) || MODES[0];
+        setRadialPreview(meta);
+        radialBackdrop.hidden = false;
+        radialMenu.hidden = false;
+        window.requestAnimationFrame(() => radialMenu.classList.add("is-open"));
+        const activeBtn = radialButtons.find((b) => b.dataset.mode === currentMode) || radialButtons[0];
+        if (activeBtn) activeBtn.focus();
+      }
+
+      function closeRadial() {
+        if (radialMenu.hidden) return;
+        radialMenu.classList.remove("is-open");
+        radialBackdrop.hidden = true;
+        radialMenu.hidden = true;
+      }
+
+      // Slide-over drawer setup
+      function openDrawer() {
+        closeRadial();
+        closeShortcuts();
+        renderDrawer();
+        drawerBackdrop.hidden = false;
+        logDrawer.hidden = false;
+        window.requestAnimationFrame(() => logDrawer.classList.add("is-open"));
+        drawerCloseBtn.focus();
+      }
+
+      function closeDrawer() {
+        if (logDrawer.hidden) return;
+        logDrawer.classList.remove("is-open");
+        drawerBackdrop.hidden = true;
+        window.setTimeout(() => {
+          if (!logDrawer.classList.contains("is-open")) logDrawer.hidden = true;
+        }, 380);
+      }
+
+      function openShortcuts() {
+        closeRadial();
+        closeDrawer();
+        shortcutsModal.hidden = false;
+        shortcutsCloseBtn.focus();
+      }
+
+      function closeShortcuts() {
+        shortcutsModal.hidden = true;
+      }
+
+      // Press-and-hold Reset (~1 second) with SVG circular progress ring
+      const RING_CIRCUMFERENCE = 113.1;
+      const HOLD_MS = 1000;
+      let holdRaf = null;
+      let holdStart = 0;
+
+      function cancelHold() {
+        if (holdRaf !== null) {
+          window.cancelAnimationFrame(holdRaf);
+          holdRaf = null;
+        }
+        resetBtn.classList.remove("is-holding");
+        resetRingCircle.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+      }
+
+      function performReset() {
+        cancelHold();
+        stopTypewriter();
+        clearCrisis();
+        errorToast.hidden = true;
+        subtitleStack.replaceChildren();
+        activeTurnEl = null;
+        activeWhiteEl = null;
+        historyLog.length = 0;
+        renderDrawer();
+        statRule.textContent = "none";
+        send({ type: "reset_memory" });
+      }
+
+      function startHold() {
+        if (holdRaf !== null) return;
+        holdStart = performance.now();
+        resetBtn.classList.add("is-holding");
+
+        function step(now) {
+          const pct = Math.min(1, (now - holdStart) / HOLD_MS);
+          resetRingCircle.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - pct));
+          if (pct >= 1) {
+            performReset();
+            return;
+          }
+          holdRaf = window.requestAnimationFrame(step);
+        }
+        holdRaf = window.requestAnimationFrame(step);
+      }
+
+      resetBtn.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        startHold();
+      });
+      resetBtn.addEventListener("pointerup", cancelHold);
+      resetBtn.addEventListener("pointerleave", cancelHold);
+      resetBtn.addEventListener("pointercancel", cancelHold);
+      resetBtn.addEventListener("keydown", (e) => {
+        if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+          e.preventDefault();
+          startHold();
+        }
+      });
+      resetBtn.addEventListener("keyup", (e) => {
+        if (e.key === " " || e.key === "Enter") cancelHold();
+      });
+      resetBtn.addEventListener("blur", cancelHold);
+
+      // WebSocket connection & message dispatch
       function send(payload) {
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify(payload));
@@ -1021,23 +1689,31 @@
             partialWhisper.textContent = msg.text;
             partialWhisper.hidden = false;
           } else if (msg.type === "heard") {
-            crisisPanel.hidden = true;
-            Stage.setCrisis(false);
+            clearCrisis();
             partialWhisper.textContent = "";
             partialWhisper.hidden = true;
-            showSubtitles("YOU", msg.text);
+            recordHistory("YOU", msg.text);
+            showUserSubtitle(msg.text);
           } else if (msg.type === "reply") {
             const isCrisis = msg.rule === "crisis";
             statRule.textContent = msg.rule;
-            Stage.setCrisis(isCrisis);
+            recordHistory("MR. WHITE", msg.text, msg.rule);
             if (isCrisis) {
+              stopTypewriter();
               subtitleStack.replaceChildren();
+              activeTurnEl = null;
+              activeWhiteEl = null;
+              Stage.setCrisis(true);
               crisisPanel.textContent = msg.text;
               crisisPanel.hidden = false;
             } else {
-              crisisPanel.hidden = true;
-              if (msg.mode) applyMode(msg.mode);
-              showSubtitles("MR. WHITE", msg.text);
+              clearCrisis();
+              if (msg.mode && msg.mode !== currentMode) {
+                Stage.triggerTransition(() => applyMode(msg.mode));
+              } else if (msg.mode) {
+                applyMode(msg.mode);
+              }
+              showReplySubtitle(msg.text, false);
             }
           } else if (msg.type === "session") {
             if (crisisPanel.hidden && msg.mode) applyMode(msg.mode);
@@ -1056,8 +1732,10 @@
         });
       }
 
+      // Dock control events
       micBtn.addEventListener("click", () => {
         errorToast.hidden = true;
+        clearCrisis();
         const active = agentState === "listening" || agentState === "hearing";
         send({ type: active ? "stop" : "start" });
       });
@@ -1067,26 +1745,91 @@
         const text = commandInput.value.trim();
         if (!text) return;
         errorToast.hidden = true;
+        clearCrisis();
         send({ type: "text", text });
         commandInput.value = "";
       });
 
+      let modeLongPressTimer = null;
+      let openedByLongPress = false;
+      modeBtn.addEventListener("pointerdown", () => {
+        openedByLongPress = false;
+        modeLongPressTimer = window.setTimeout(() => {
+          modeLongPressTimer = null;
+          openedByLongPress = true;
+          openRadial();
+        }, 320);
+      });
+      modeBtn.addEventListener("pointerup", () => {
+        if (modeLongPressTimer !== null) {
+          clearTimeout(modeLongPressTimer);
+          modeLongPressTimer = null;
+        }
+      });
+      modeBtn.addEventListener("pointercancel", () => {
+        if (modeLongPressTimer !== null) {
+          clearTimeout(modeLongPressTimer);
+          modeLongPressTimer = null;
+        }
+      });
       modeBtn.addEventListener("click", () => {
-        const next = MODES[(MODES.indexOf(currentMode) + 1) % MODES.length];
-        send({ type: "set_mode", mode: next });
+        if (openedByLongPress) {
+          openedByLongPress = false;
+          return;
+        }
+        if (radialMenu.hidden) openRadial();
+        else closeRadial();
       });
 
-      resetBtn.addEventListener("click", () => {
-        errorToast.hidden = true;
-        crisisPanel.hidden = true;
-        Stage.setCrisis(false);
-        subtitleStack.replaceChildren();
-        lastYouNode = null;
-        lastWhiteNode = null;
-        statRule.textContent = "none";
-        send({ type: "reset_memory" });
+      radialBackdrop.addEventListener("click", closeRadial);
+      logBtn.addEventListener("click", () => (logDrawer.hidden ? openDrawer() : closeDrawer()));
+      drawerBackdrop.addEventListener("click", closeDrawer);
+      drawerCloseBtn.addEventListener("click", closeDrawer);
+      helpBtn.addEventListener("click", () => (shortcutsModal.hidden ? openShortcuts() : closeShortcuts()));
+      shortcutsCloseBtn.addEventListener("click", closeShortcuts);
+
+      // Global keyboard shortcuts
+      document.addEventListener("keydown", (e) => {
+        const target = e.target;
+        const inInput = target === commandInput || (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA"));
+        const onInteractive = target && (target.tagName === "BUTTON" || target.tagName === "A" || inInput);
+
+        if (e.key === "Escape") {
+          const hadRadial = !radialMenu.hidden;
+          const hadDrawer = !logDrawer.hidden;
+          const hadHelp = !shortcutsModal.hidden;
+          closeRadial();
+          closeDrawer();
+          closeShortcuts();
+          if (hadRadial) modeBtn.focus();
+          else if (hadDrawer) logBtn.focus();
+          else if (hadHelp) helpBtn.focus();
+          return;
+        }
+
+        if (inInput) return;
+
+        if (e.key === "/") {
+          e.preventDefault();
+          commandInput.focus();
+        } else if (e.key === " " && !onInteractive) {
+          e.preventDefault();
+          micBtn.click();
+        } else if (e.key === "l" || e.key === "L") {
+          e.preventDefault();
+          if (logDrawer.hidden) openDrawer();
+          else closeDrawer();
+        } else if (e.key === "?") {
+          e.preventDefault();
+          if (shortcutsModal.hidden) openShortcuts();
+          else closeShortcuts();
+        } else if (e.key >= "1" && e.key <= "6") {
+          e.preventDefault();
+          chooseMode(MODES[Number(e.key) - 1].id);
+        }
       });
 
+      applyMode("normal");
       connect();
     })();
   </script>
