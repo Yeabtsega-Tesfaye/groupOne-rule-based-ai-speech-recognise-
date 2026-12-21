@@ -1,4 +1,4 @@
-"""Port of Checkpoint 3B response engine tests from Mr_White.ipynb."""
+"""End-to-end multi-turn tests for the ordered response engine."""
 
 import datetime
 
@@ -15,7 +15,7 @@ def _ask(text, expect_rule, predicate=None):
     return reply
 
 
-def test_checkpoint_3b_conversation_sequence():
+def test_conversation_sequence():
     reset_session()
     try:
         normal = PERSONALITIES["normal"]
