@@ -1,4 +1,4 @@
-"""Safe AST-based math engine for spoken and typed expressions (extracted from Section 6 of Mr_White.ipynb)."""
+"""Safe AST-based math engine for spoken and typed expressions."""
 
 import ast
 import math
@@ -110,7 +110,7 @@ def normalize_math_text(text):
     return text
 
 
-# ---- Safe evaluator: whitelist of allowed operations ----
+# Allowed AST operations only (no eval).
 _BINARY_OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -149,7 +149,7 @@ def solve_math(text):
     if not candidates:
         return ("none", None)
 
-    # prefer candidates with two or more numbers, then the longest one
+    # Prefer multi-number expressions over a stray single number.
     expression = max(candidates, key=lambda c: (count_numbers(c) >= 2, len(c)))
     if len(expression) > MAX_EXPRESSION_LENGTH:
         return ("invalid", expression)

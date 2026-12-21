@@ -1,4 +1,4 @@
-"""Session state, shuffle-bag selector, and text preprocessing (extracted from Section 4 of Mr_White.ipynb)."""
+"""Session state, shuffle-bag selector, and text normalization."""
 
 import random
 import re
@@ -44,14 +44,14 @@ def pick(key, pool, state=None):
     """Return an item from `pool` without repeating until every item has been used (shuffle bag)."""
     state = session if state is None else state
     deck = state["decks"].get(key)
-    if not deck:                                   # empty or missing -> refill
+    if not deck:
         deck = list(pool)
         random.shuffle(deck)
         last = state["last_pick"].get(key)
         if last is not None and len(deck) > 1 and deck[-1] == last:
             deck[0], deck[-1] = deck[-1], deck[0]  # never start the new bag with the last used item
         state["decks"][key] = deck
-    choice = deck.pop()                            # take from the end
+    choice = deck.pop()
     state["last_pick"][key] = choice
     return choice
 
@@ -62,5 +62,5 @@ def normalize_text(text):
     text = text.replace("'", "").replace("\u2019", "")         # what's -> whats
     text = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", text)          # self-destruct -> self destruct
     text = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", text)            # drop periods but keep 3.5
-    text = re.sub(r"[^a-z0-9+\-*/().\s]", " ", text)           # punctuation -> space
+    text = re.sub(r"[^a-z0-9+\-*/().\s]", " ", text)
     return re.sub(r"\s+", " ", text).strip()

@@ -1,4 +1,4 @@
-"""Small FastAPI + WebSocket server for Mr. White (binds to 127.0.0.1 only)."""
+"""FastAPI + WebSocket server for Mr. White (binds to 127.0.0.1 only)."""
 
 import asyncio
 from contextlib import asynccontextmanager

@@ -1,8 +1,6 @@
-"""Static knowledge base for Mr. White (extracted from Section 3 of Mr_White.ipynb)."""
+"""Static knowledge base for Mr. White."""
 
-# ---------------------------------------------------------------
-# 3.1  Jokes
-# ---------------------------------------------------------------
+# Jokes
 JOKES = [
     "I told my code a joke. It threw an exception. Tough crowd.",
     "Programmers love dark mode because it matches the inside of their souls after a merge conflict.",
@@ -30,9 +28,7 @@ JOKES = [
     "A deadline is just a suggestion with a very dramatic soundtrack.",
 ]
 
-# ---------------------------------------------------------------
-# 3.2  Sarcastic one-liners
-# ---------------------------------------------------------------
+# Sarcasm
 SARCASM = [
     "Oh, fascinating. Truly. I'll alert the Nobel committee.",
     "Wow. Such wisdom. Such depth. Such... words.",
@@ -58,9 +54,7 @@ SARCASM = [
     "I admire how you keep trying. It's the only consistent thing in this conversation.",
 ]
 
-# ---------------------------------------------------------------
-# 3.3  Strange (and true) facts
-# ---------------------------------------------------------------
+# Facts
 FACTS = [
     "Honey almost never spoils. Its low water content and acidity make it a terrible home for bacteria, and sealed honey thousands of years old has been found in ancient tombs.",
     "An octopus has three hearts and blue blood. Two hearts pump blood through the gills and one pumps it around the rest of the body.",
@@ -88,12 +82,7 @@ FACTS = [
     "Sound travels about four times faster in water than in air.",
 ]
 
-# ---------------------------------------------------------------
-# 3.4  Easter eggs
-#      pattern   -> regular expression, run on NORMALISED text
-#      responses -> pool to choose from (may be empty if action is set)
-#      action    -> optional special behaviour handled by the engine
-# ---------------------------------------------------------------
+# Easter eggs (patterns run on normalized text; action triggers engine logic)
 EASTER_EGGS = [
     {"name": "secret_mode",
      "pattern": r"\b(activate|enter|enable|start|unlock|open) (the )?secret( mode)?\b",
@@ -229,9 +218,7 @@ EASTER_EGGS = [
      ]},
 ]
 
-# ---------------------------------------------------------------
-# 3.5  Safety rule (checked BEFORE every other rule)
-# ---------------------------------------------------------------
+# Safety rule (checked before every other rule)
 CRISIS_PATTERN = (
     r"\b(kill myself|end my life|want to die|wanna die|suicide|suicidal|"
     r"hurt myself|harm myself|dont want to live|do not want to live|no reason to live)\b"

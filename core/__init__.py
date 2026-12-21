@@ -1,4 +1,4 @@
-"""Mr. White — rule-based conversational agent package extracted from Mr_White.ipynb."""
+"""Rule-based conversational agent package for Mr. White."""
 
 from .engine import (
     EMPTY_REPLIES,

@@ -1,4 +1,4 @@
-"""Ordered rule engine and respond() entrypoint (extracted from Section 7 of Mr_White.ipynb)."""
+"""Ordered rule engine and respond() entry point."""
 
 import datetime
 import random
@@ -57,7 +57,7 @@ def last_line(state, speaker):
     return None
 
 
-# ---------- helpers that produce entertainment responses ----------
+# Entertainment helpers
 def tell_joke(state):
     state["jokes_told"] += 1
     state["last_topic"] = "joke"
@@ -83,7 +83,7 @@ def run_surprise(state):
     return "Surprise! " + pick(f"egg.{egg['name']}", egg["responses"], state)
 
 
-# ---------- the rules (each returns a string or None) ----------
+# Rules (each returns a reply string or None)
 def rule_crisis(norm, raw, state):
     return CRISIS_RESPONSE if re.search(CRISIS_PATTERN, norm) else None
 
@@ -287,7 +287,7 @@ def rule_greeting(norm, raw, state):
     return None
 
 
-# ---------- the ordered rule table ----------
+# Ordered rule table (first match wins)
 RULES = [
     ("crisis",         rule_crisis),
     ("farewell",       rule_farewell),
@@ -320,8 +320,8 @@ def respond(raw_text, state=None):
     if not norm:
         return "empty", pick("engine.empty", EMPTY_REPLIES, state)
 
-    state["prev_topic"] = state["last_topic"]       # remember what we talked about last turn ...
-    state["last_topic"] = None                      # ... joke/fact handlers set it again if relevant
+    state["prev_topic"] = state["last_topic"]       # let joke/fact handlers overwrite last_topic this turn
+    state["last_topic"] = None
 
     rule_name, reply = "fallback", None
     for name, rule in RULES:

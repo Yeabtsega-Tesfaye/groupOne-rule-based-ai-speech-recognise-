@@ -1,4 +1,4 @@
-"""Personality system and mode detection (extracted from Section 5 of Mr_White.ipynb)."""
+"""Personality modes, response lookup, and mode voice commands."""
 
 import re
 
@@ -62,7 +62,7 @@ PERSONALITIES = {
             "I'm a program. My mood is whatever the last if-statement decided. Today it decided optimistic.",
             "Excellent. No bugs detected, which is suspicious.",
         ],
-        # ---- emotional support: kind in EVERY mode (other modes fall back to these) ----
+        # Emotional support stays kind across every mode via fallback to normal.
         "sad": [
             "I'm sorry you're feeling low. I'm only a program, but I'm a program that's listening. Want a joke or a strange fact to take the edge off?",
             "That sounds heavy. Rough days happen to everyone. If you want, I can distract you with something weird and true.",
@@ -331,9 +331,7 @@ PERSONALITIES = {
     },
 }
 
-# ---------------------------------------------------------------
-# Voice commands that change personality (run on NORMALISED text)
-# ---------------------------------------------------------------
+# Voice commands that change personality (matched against normalized text).
 MODE_COMMANDS = [
     (r"\b(be serious|serious mode|act serious|stop joking|stop being funny|enter serious mode)\b", "serious"),
     (r"\b(activate sarcasm|sarcasm mode|sarcastic mode|be sarcastic|enable sarcasm|become sarcastic)\b", "sarcastic"),

@@ -1,4 +1,4 @@
-// Browser console layout verifier for Mr. White (ui-redesign).
+// Browser console layout verifier for Mr. White.
 // Usage: open http://127.0.0.1:8000, open DevTools Console, paste this script, and call:
 //   verifyMrWhiteLayout()
 // Or test with long/crisis text injected locally without altering backend state:

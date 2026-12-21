@@ -1,4 +1,4 @@
-"""Offline Vosk speech input and microphone helpers (based on Section 8 of Mr_White.ipynb)."""
+"""Offline Vosk speech input and microphone helpers."""
 
 from array import array
 import audioop
@@ -15,7 +15,7 @@ os.environ.setdefault("JACK_NO_START_SERVER", "1")      # stop JACK from trying 
 import speech_recognition as sr
 from vosk import KaldiRecognizer, Model, SetLogLevel
 
-SetLogLevel(-1)                                          # silence Vosk's own logging
+SetLogLevel(-1)
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
@@ -83,7 +83,6 @@ class QuietMicrophone(sr.Microphone):
             return super().__enter__()
 
 
-# ----- Settings -----
 SAMPLE_RATE = 16000        # native rate Vosk expects
 STREAM_CHUNK = 800         # 50 ms of 16 kHz mono audio per read
 STREAM_FRAME_BYTES = 1600  # feed Vosk in >= 50 ms (1600-byte) 16 kHz frames
@@ -98,7 +97,7 @@ recognizer.phrase_threshold = 0.15            # catch short commands like "hi" o
 recognizer.pause_threshold = 0.8              # seconds of silence that end a phrase
 recognizer.non_speaking_duration = 0.6        # keep slightly more pre-roll before speech starts
 
-vosk_model = None                             # loaded once by load_vosk_model()
+vosk_model = None
 
 STATUS_TEXT = {
     "silence":       "I heard nothing. Speak when you're ready.",
