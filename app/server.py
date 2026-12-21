@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from mr_white import engine, personality, speech
+from core import engine, personality, speech
 
 INDEX_FILE = Path(__file__).resolve().parent / "static" / "index.html"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}

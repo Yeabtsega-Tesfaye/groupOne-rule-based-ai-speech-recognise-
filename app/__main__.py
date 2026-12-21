@@ -4,7 +4,7 @@ import argparse
 
 import uvicorn
 
-from mr_white import speech
+from core import speech
 from .server import app
 
 HOST = "127.0.0.1"

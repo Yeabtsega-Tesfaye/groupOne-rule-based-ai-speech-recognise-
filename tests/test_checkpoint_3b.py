@@ -2,9 +2,9 @@
 
 import datetime
 
-from mr_white.engine import MAX_HISTORY, HELP_TEXT, reset_session, respond, session
-from mr_white.knowledge_base import CRISIS_RESPONSE, FACTS, JOKES, SARCASM
-from mr_white.personality import PERSONALITIES
+from core.engine import MAX_HISTORY, HELP_TEXT, reset_session, respond, session
+from core.knowledge_base import CRISIS_RESPONSE, FACTS, JOKES, SARCASM
+from core.personality import PERSONALITIES
 
 
 def _ask(text, expect_rule, predicate=None):

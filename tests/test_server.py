@@ -11,7 +11,7 @@ from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.server import MrWhiteBridge, create_app
-from mr_white.engine import reset_session, session
+from core.engine import reset_session, session
 
 
 class _FakeStream:
@@ -201,7 +201,7 @@ def test_websocket_mic_error_keeps_typed_mode_usable():
 def test_stream_listen_resamples_and_emits_hearing_without_clipping(monkeypatch):
     import json
     import threading
-    from mr_white import speech as real_speech
+    from core import speech as real_speech
 
     calls = {"chunks": 0, "hearing": [], "listening": 0}
 

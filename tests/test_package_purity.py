@@ -1,9 +1,9 @@
-"""Verify extracted mr_white package has no print(), input(), or colorama calls."""
+"""Verify core package has no print(), input(), or colorama calls."""
 
 import ast
 from pathlib import Path
 
-PACKAGE_DIR = Path(__file__).resolve().parent.parent / "mr_white"
+PACKAGE_DIR = Path(__file__).resolve().parent.parent / "core"
 
 
 def test_package_has_no_terminal_io_or_colorama():

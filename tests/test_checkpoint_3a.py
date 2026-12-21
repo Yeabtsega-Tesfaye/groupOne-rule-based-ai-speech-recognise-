@@ -4,16 +4,16 @@ import re
 
 import pytest
 
-from mr_white.engine import normalize_text, pick, reset_session
-from mr_white.knowledge_base import (
+from core.engine import normalize_text, pick, reset_session
+from core.knowledge_base import (
     CRISIS_PATTERN,
     EASTER_EGGS,
     FACTS,
     JOKES,
     SARCASM,
 )
-from mr_white.math_engine import solve_math
-from mr_white.personality import (
+from core.math_engine import solve_math
+from core.personality import (
     MODES,
     PERSONALITIES,
     detect_mode_command,
