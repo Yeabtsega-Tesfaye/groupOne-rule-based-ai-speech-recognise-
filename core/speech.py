@@ -50,7 +50,7 @@ def _silence_alsa_warnings():
         _alsa_handler = handler_type(lambda *args: None)  # keep a reference so it isn't garbage-collected
         ctypes.cdll.LoadLibrary("libasound.so.2").snd_lib_error_set_handler(_alsa_handler)
     except OSError:
-        pass                                              # not on Linux/ALSA: nothing to silence
+        pass                                              # ALSA not available on this platform: nothing to silence
 
 
 _silence_alsa_warnings()
@@ -130,7 +130,7 @@ def list_microphones():
 
 
 def _supports_sample_rate(rate):
-    """Check whether the selected input device accepts `rate` Hz natively (e.g. via PipeWire)."""
+    """Check whether the selected input device accepts `rate` Hz natively via the system audio backend."""
     try:
         import pyaudio
 
@@ -155,7 +155,7 @@ def _supports_sample_rate(rate):
 
 
 def open_microphone():
-    """Open the microphone at 16 kHz directly when supported so PipeWire resamples cleanly."""
+    """Open the microphone at 16 kHz directly when supported by the system audio backend."""
     try:
         if _supports_sample_rate(SAMPLE_RATE):
             return QuietMicrophone(

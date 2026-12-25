@@ -1,9 +1,17 @@
 .venv/
+venv/
 models/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .ipynb_checkpoints/
+.env
 lab_audio/
 *.wav
 *.zip
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

@@ -23,8 +23,8 @@ def test_conversation_sequence():
         _ask("Hello Mr. White", "greeting", lambda r: r in normal["greeting"])
         _ask("hello, are you alive?", "easter_egg")
         _ask("I think this is wonderful", "fallback")
-        _ask("My name is yeabtsega", "name_store", lambda r: "Yeabtsega" in r)
-        _ask("What is my name?", "name_recall", lambda r: "Yeabtsega" in r)
+        _ask("My name is Ada", "name_store", lambda r: "Ada" in r)
+        _ask("What is my name?", "name_recall", lambda r: "Ada" in r)
         _ask("what is twelve times twelve", "math", lambda r: "144" in r)
         _ask("5 + 3", "math", lambda r: "8" in r)
         _ask("ten divided by zero", "math", lambda r: r in normal["math_zero"])
@@ -68,7 +68,7 @@ def test_conversation_sequence():
         session["running"] = True
         _ask("Mr. White, goodbye", "farewell", lambda r: r in normal["farewell"])
 
-        assert session["name"] == "Yeabtsega"
+        assert session["name"] == "Ada"
         assert len(session["history"]) <= MAX_HISTORY
         assert session["jokes_told"] >= 2 and session["facts_told"] >= 2
     finally:

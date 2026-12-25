@@ -1,7 +1,7 @@
 # Speech input (offline)
 vosk==0.3.45                    # offline speech-to-text model runner
 SpeechRecognition==3.18.0       # microphone wrapper used by core/speech.py
-PyAudio==0.2.14                 # PortAudio bindings (needs portaudio19-dev)
+PyAudio==0.2.14                 # PortAudio bindings (requires system PortAudio library)
 audioop-lts==0.2.2; python_version >= "3.13"  # audioop removed in Python 3.13
 
 # Local web UI

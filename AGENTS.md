@@ -2,7 +2,7 @@
 
 ## Project
 Mr. White is a rule-based, voice-controlled conversational agent for a university
-Fundamentals of AI course. Python 3.13 on Debian 13, virtualenv in `.venv`.
+Fundamentals of AI course. Python 3.13, virtualenv in `.venv`.
 Speech-to-text is Vosk (offline). There is NO generative AI, NO LLM, NO cloud AI
 service anywhere. Never add one, and never suggest one.
 

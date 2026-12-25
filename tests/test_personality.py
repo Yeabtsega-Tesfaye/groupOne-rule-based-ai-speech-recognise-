@@ -33,7 +33,7 @@ def test_personality_coverage_and_fallback():
 
     set_mode("sarcastic")
     assert say("sad") in PERSONALITIES["normal"]["sad"]
-    assert "Yeabtsega" in say("name_store", name="Yeabtsega")
+    assert "Ada" in say("name_store", name="Ada")
 
     for mode in MODES:
         set_mode(mode)
